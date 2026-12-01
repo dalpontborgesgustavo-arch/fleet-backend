@@ -208,6 +208,7 @@ export class LucasFleetActualsController {
     const rows = result.rows.map((row) => ({
       vehicleId: row.vehicleId,
       productiveHours: productiveHours.get(String(row.aethosVehicleId)) ?? null,
+      productiveHoursAdjustment: productiveHours.adjustments?.get(String(row.aethosVehicleId)) ?? null,
       km: kmByVehicle.get(row.aethosVehicleId) ?? null,
       hours: row.hourMeterReadingCount > 0 ? Number(row.hourMeterHours) : null,
       maintenance: expenseIds.has(row.aethosVehicleId)
@@ -228,6 +229,7 @@ export class LucasFleetActualsController {
       rows.push({
         vehicleId: vehicle.id,
         productiveHours: productiveHours.get(String(vehicle.aethosVehicleId)) ?? null,
+        productiveHoursAdjustment: productiveHours.adjustments?.get(String(vehicle.aethosVehicleId)) ?? null,
         km: null,
         hours: null,
         maintenance: null,
