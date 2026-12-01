@@ -59,6 +59,7 @@ type LucasFleetGroupingVehicle = {
   name?: string | null;
   subgroup?: string | null;
   rollerType?: string | null;
+  tractorTankGroup?: string | null;
 };
 
 function isCapinadeira127(vehicle: LucasFleetGroupingVehicle) {
@@ -84,6 +85,7 @@ export function lucasFleetGroupKey(
   vehicle: LucasFleetGroupingVehicle,
   competence: string,
 ) {
+  if (vehicle.tractorTankGroup && competence.startsWith('2026-') && vehicle.tractorTankGroup !== 'SEM EMPRESA CONFIRMADA') return 'SUBGROUP:' + vehicle.tractorTankGroup;
   const subgroup = normalized(vehicle.subgroup);
   if (
     normalized(vehicle.name) === 'FREZINHA' ||
@@ -114,7 +116,7 @@ export async function getLucasFleetGroupLaborActuals(
   // Implements belong to the mini's financial group, but have no separate
   // operator or monthly crew. Querying their checklists would invent labor gaps.
   const ids = activeRows
-    .filter((row) => !isLucasMiniImplement(row, competence))
+    .filter((row) => !row.tractorTankGroup && !isLucasMiniImplement(row, competence))
     .map((row) => row.id);
   const [vehicles, checklists, workforceSettings] = await Promise.all([
     prisma.vehicle.findMany({
@@ -211,7 +213,7 @@ export async function getLucasFleetGroupLaborActuals(
       inheritedMonths: new Set<string>(),
     };
     group.vehicleIds.push(vehicle.id);
-    if (isLucasMiniImplement(vehicle, competence)) {
+    if (vehicle.tractorTankGroup || isLucasMiniImplement(vehicle, competence)) {
       groups.set(groupKey, group);
       continue;
     }
@@ -287,7 +289,7 @@ export async function getLucasFleetGroupLaborActuals(
     }
     if (
       !knownStoppedThisMonth &&
-      monthlyWorkforceKind(vehicle.subgroup) !== 'STANDARD'
+      monthlyWorkforceKind(vehicle.subgroup, competence) !== 'STANDARD'
     ) {
       const setting = workforceByVehicle.get(vehicle.id);
       if (!setting) {
@@ -300,6 +302,7 @@ export async function getLucasFleetGroupLaborActuals(
           const assignments = parseMonthlyLaborAssignments(
             setting.assignments,
             vehicle.subgroup,
+            competence,
           );
           for (const item of assignments) {
             group.keys.add(item.employeeKey);

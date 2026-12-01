@@ -37,6 +37,7 @@ import { TotvsFleetMaintenanceReferenceQueryDto } from './dto/totvs-fleet-mainte
 import { CostPurchasesSyncService } from '../cost-purchases/cost-purchases-sync.service';
 import { PurchaseOrdersService } from '../purchase-orders/purchase-orders.service';
 import { LucasFleetRevenueSyncService } from './lucas-fleet-revenue-sync.service';
+import { LucasProductiveHoursService } from './lucas-productive-hours';
 
 @Controller('integrations/aethos')
 export class AethosIntegrationController {
@@ -58,6 +59,7 @@ export class AethosIntegrationController {
     private readonly costPurchasesSyncService: CostPurchasesSyncService,
     private readonly purchaseOrdersService: PurchaseOrdersService,
     private readonly lucasFleetRevenueSyncService: LucasFleetRevenueSyncService,
+    private readonly productiveHours: LucasProductiveHoursService,
   ) {}
 
   @Get('status')
@@ -87,6 +89,13 @@ export class AethosIntegrationController {
   ) {
     this.service.assertToken(token, authorization);
     return this.purchaseOrdersService.sync(body);
+  }
+
+  @Post('lucas-fleet/productive-hours/sync')
+  syncLucasHours(@Headers('x-aethos-sync-token') token:string|string[]|undefined,
+    @Headers('authorization') auth:string|undefined,@Body() body:unknown) {
+    this.service.assertToken(token,auth);
+    return this.productiveHours.sync(body);
   }
 
   @Post('lucas-fleet/revenues/sync')

@@ -158,10 +158,10 @@ export class FleetResultMonthlyWorkforceService {
     if (
       !vehicle ||
       !vehicle.active ||
-      monthlyWorkforceKind(vehicle.subgroup) === 'STANDARD'
+      monthlyWorkforceKind(vehicle.subgroup, competence.key) === 'STANDARD'
     ) {
       throw new BadRequestException(
-        'Frota ativa de vibroacabadora ou motoniveladora nao encontrada na competencia.',
+        'Frota com equipe complementar nao encontrada na competencia.',
       );
     }
     const rawAssignments = (body as { assignments: unknown }).assignments;
@@ -173,6 +173,7 @@ export class FleetResultMonthlyWorkforceService {
     const assignments = parseMonthlyLaborAssignments(
       rawAssignments,
       vehicle.subgroup,
+      competence.key,
     );
     const employeeKeys = assignments.map((item) => item.employeeKey);
     if (employeeKeys.length) {
