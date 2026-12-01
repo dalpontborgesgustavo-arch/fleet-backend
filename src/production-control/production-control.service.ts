@@ -6,6 +6,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import { calendarCutover, civilPeriod, civilWeeks } from './production-civil-week';
 import { activeProduction } from './production-control.visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -189,7 +190,7 @@ export class ProductionControlService {
     };
   }
 
-  async list(competenceInput: unknown) {
+  async list(competenceInput: unknown, calendar = false) {
     const competence = parseCompetence(competenceInput);
     const lines = await this.prisma.productionControlLine.findMany({
       where: { competence, ...activeProduction },
@@ -199,7 +200,18 @@ export class ProductionControlService {
       },
       orderBy: [{ engineer: 'asc' }, { workName: 'asc' }, { activity: 'asc' }],
     });
-    return { competence, weeks: monthWeeks(competence), lines, supportsMonthArchive: true };
+    const base = { competence, weeks: monthWeeks(competence), lines: lines.map(l=>({...l,weeks:l.weeks.filter(w=>w.weekIndex<7)})), supportsMonthArchive: true };
+    if(!calendar) return base;
+    const periods=civilWeeks(competence);
+    const start=periods[0].start,end=periods[periods.length-1].end;
+    const adjacent=[start.slice(0,7),end.slice(0,7)].filter(m=>m!==competence);
+    const neighbours=adjacent.length ? await this.prisma.productionControlLine.findMany({
+      where:{competence:{in:adjacent},...activeProduction},
+      include:{daily:{where:{productionDate:{gte:new Date(start),lte:new Date(end)}}},weeks:true},
+      orderBy:{id:'asc'}
+    }) : [];
+    return {...base,lines,calendar:{weeks:periods,neighbours}};
+
   }
 
   async create(bodyInput: unknown, actorId: string) {
@@ -425,6 +437,7 @@ export class ProductionControlService {
       select: { competence: true },
     });
     if (!line) throw new NotFoundException('Serviço não encontrado.');
+    if(line.competence>=calendarCutover) throw new BadRequestException('Atualize a página e use a semana de segunda a domingo.');
     const weekIndex = Number(weekIndexInput);
     if (
       !Number.isInteger(weekIndex) ||
@@ -482,6 +495,31 @@ export class ProductionControlService {
     });
   }
 
+  async setCivilWeek(lineId:string, start:string, bodyInput:unknown, actor:string) {
+    const quantity=parseQuantity(objectBody(bodyInput).weeklyPlanQuantity,'Previsão semanal',true);
+    return this.prisma.$transaction(async tx=>{
+      const line=await tx.productionControlLine.findFirst({where:{id:lineId,...activeProduction}});
+      if(!line) throw new NotFoundException('Serviço não encontrado.');
+      const {slot,months}=civilPeriod(start,line.competence);
+      const candidates=await tx.productionControlLine.findMany({
+        where:{...activeProduction,competence:{in:months},...(line.workCode?{workCode:line.workCode,activity:line.activity,unit:line.unit}:{id:lineId})},
+        select:{id:true,competence:true,weeks:{where:{weekIndex:slot}}},
+        orderBy:[{competence:'asc'},{id:'asc'}]
+      });
+      if(new Set(candidates.map(r=>r.competence)).size!==candidates.length)
+        throw new ConflictException('Há serviços com o mesmo código na mesma obra e mês. Confira o cadastro antes de planejar.');
+      const existing=candidates.filter(r=>r.weeks.length);
+      if(existing.length>1 || !candidates.length) throw new ConflictException('Vínculo semanal ambíguo; atualize e confira o cadastro.');
+      const owner=existing[0]??candidates[0];
+      const prior=owner.weeks[0]?.weeklyPlanQuantity?.toString()??null;
+      if(quantity===null && prior===null) return {start,quantity};
+      const data={weeklyPlanQuantity:quantity===null?null:new Prisma.Decimal(quantity),updatedByUserId:actor};
+      await tx.productionControlWeek.upsert({where:{lineId_weekIndex:{lineId:owner.id,weekIndex:slot}},create:{lineId:owner.id,weekIndex:slot,...data},update:data});
+      await tx.productionControlRevision.create({data:{lineId:owner.id,action:'SET_CIVIL_WEEK',before:{start,quantity:prior},after:{start,quantity},changedByUserId:actor}});
+      return {start,quantity};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }
+
   async archiveMonthWork(id: string, competenceInput: string, actor: string, confirmation?: unknown) {
     const competence = parseCompetence(competenceInput);
     return this.prisma.$transaction(async tx => {
@@ -493,8 +531,12 @@ export class ProductionControlService {
         { workCode: anchor.workCode, workName: anchor.workName, municipality: anchor.municipality };
       const lines = await tx.productionControlLine.findMany({
         where: { competence, ...scope, ...activeProduction }, orderBy: { id: 'asc' },
-        select: { id: true, _count: { select: { daily: true, weeks: true, asphaltDays: true, revisions: true } } },
+        select: { id: true, weeks:{where:{weekIndex:{gte:10000000},weeklyPlanQuantity:{not:null}},select:{weekIndex:true}}, _count: { select: { daily: true, weeks: true, asphaltDays: true, revisions: true } } },
       });
+      if(lines.some(l=>l.weeks?.some(w=>{
+        const n=String(w.weekIndex);const start=n.slice(0,4)+'-'+n.slice(4,6)+'-'+n.slice(6);
+        return civilPeriod(start,competence).months.length>1;
+      }))) throw new ConflictException('Esta obra tem uma previsão que atravessa dois meses. Revise e limpe a previsão compartilhada antes de remover a obra.');
       if (lines.some(l => l._count.asphaltDays)) throw new ConflictException('Há lançamentos de asfalto por equipe vinculados. A obra não foi removida.');
       const preview = {
         workName: anchor.workName, competence, services: lines.length,
