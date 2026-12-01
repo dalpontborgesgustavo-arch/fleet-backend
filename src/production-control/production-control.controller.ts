@@ -40,9 +40,9 @@ export class ProductionControlController {
   }
 
   @Get()
-  list(@Req() req: ProductionRequest, @Query('competence') competence: string) {
+  list(@Req() req: ProductionRequest, @Query('competence') competence: string, @Query('calendar') calendar?: string) {
     assertProductionAccess(req.user);
-    return this.service.list(competence);
+    return this.service.list(competence, calendar==='1');
   }
 
   @Post('lines')
@@ -91,6 +91,11 @@ export class ProductionControlController {
       body,
       assertProductionAccess(req.user),
     );
+  }
+
+  @Put('lines/:lineId/calendar-weeks/:start')
+  civilWeek(@Req() req: ProductionRequest,@Param('lineId') id:string,@Param('start') start:string,@Body() body:unknown) {
+    return this.service.setCivilWeek(id,start,body,assertProductionAccess(req.user));
   }
 
   private admin(req: ProductionRequest) {
