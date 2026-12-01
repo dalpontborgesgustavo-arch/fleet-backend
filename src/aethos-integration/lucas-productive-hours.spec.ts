@@ -15,6 +15,7 @@ describe('horas produtivas por veículo',()=>{
       const db:any={usinaSyncRun:{upsert:jest.fn(async (args:any)=>({scopeMetadata:metadata??=args.create.scopeMetadata})),findFirst:jest.fn(async()=>({scopeMetadata:metadata}))}};
       const svc=new LucasProductiveHoursService(db);
       await svc.sync(sample);await svc.sync(sample);
+      expect(db.usinaSyncRun.upsert.mock.calls[0][0].create).toMatchObject({syncMode:'full',scopeDateFrom:new Date('2026-07-01'),scopeDateTo:new Date('2026-07-31')});
       metadata.rows=metadata.rows.map((x:any)=>Object.fromEntries(Object.entries(x).reverse()));
       expect((await readProductiveHours(db,new Date('2026-07-01'))).get('15')).toBe(118.5);
       expect((await readProductiveHours(db,new Date('2026-07-01'))).get('16')).toBeUndefined();

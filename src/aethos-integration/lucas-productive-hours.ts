@@ -93,7 +93,7 @@ export class LucasProductiveHoursService {
     const key=p.competence+':'+p.generatedAt.toISOString();
     const receipt=await this.prisma.usinaSyncRun.upsert({
       where:{dataset_syncRunId:{dataset:DATASET,syncRunId:key}},update:{},
-      create:{dataset:DATASET,syncRunId:key,syncMode:'month',generatedAt:p.generatedAt,
+      create:{dataset:DATASET,syncRunId:key,syncMode:'full',generatedAt:p.generatedAt,
         scopeCompanyId:'JR_1_4',scopeUnitId:'FROTA',scopeDateFrom:p.date,
         scopeDateTo:new Date(Date.UTC(2026,p.date.getUTCMonth()+1,0)),status:'COMPLETED',
         receivedCount:p.rows.length,acceptedCount:p.rows.length,completedAt:new Date(),
