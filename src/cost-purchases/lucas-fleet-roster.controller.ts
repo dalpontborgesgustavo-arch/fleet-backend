@@ -29,16 +29,17 @@ type AppliedStatusEvent = {
 
 const RECORDED_ESTIMATE_SOURCE = 'HISTORICO_RECORDED_ESTIMATE';
 
-export function tractorTank(name: string | null, subgroup: string | null, company: string | null, fleet?: string | null) {
+// Operational attachment in the 2026 financial report, independent of legal ownership.
+const tankPairs = [
+  { tankId:'510', tankFleet:'6', tractorFleet:'69', group:'TRATORES AGRICOLAS' },
+  { tankId:'567', tankFleet:'95', tractorFleet:'168', group:'TRATOR AGRICOLA PF' },
+];
+export function tractorTank(competence:string, name:string|null, subgroup:string|null, fleet:string|null, aethosId:string|null) {
+  if (!/^2026-(0[1-9]|1[0-2])$/.test(competence)) return null;
   const norm = (s: string | null) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if (![name, subgroup].some(s => /^TANQUEPIPA(?:5000(?:L|LT|LTS|LITROS)?)?$/.test(norm(s)))) return null;
-  // Both 6 and 95 are currently registered at Matriz, but one works at Pedra Forte.
-  // Hold them in the original group until the dated assignment is confirmed.
-  if (['6','95'].includes(String(fleet).trim())) return 'SEM EMPRESA CONFIRMADA';
-  const owner = norm(company);
-  if (['PEDRAFORTE','PEDRAFORTELTDA','BRITAGEMPEDRAFORTE'].includes(owner)) return 'TRATOR AGRICOLA PF';
-  if (['JR','JRCONSTRUCOES','JRCONSTRUCOESETERRAPLENAGEM','JRCONSTRUCOESETERRAPLENAGEMLTDA'].includes(owner)) return 'TRATORES AGRICOLAS';
-  return 'SEM EMPRESA CONFIRMADA';
+  return tankPairs.find(p => p.tankId === aethosId && p.tankFleet === String(fleet ?? '').trim().replace(/^0+(?=\d)/,''))
+    ?? {group:'SEM EMPRESA CONFIRMADA', tractorFleet:null};
 }
 
 export function operatedDuringMonth(events: AppliedStatusEvent[], month: Date, next: Date) {
@@ -150,7 +151,7 @@ export async function getLucasFleetRosterMonth(prisma: PrismaService, competence
     select: {
       id: true,
       fleet: true,
-      company: true,
+      aethosVehicleId: true,
       name: true,
       plate: true,
       subgroup: true,
@@ -201,7 +202,7 @@ export async function getLucasFleetRosterMonth(prisma: PrismaService, competence
         ? false
         : vehicle.active;
     const active = activeAtEnd || (competence.startsWith('2026-') && operatedDuringMonth(vehicle.aethosStatusHistory, month, nextMonth));
-    const tank = competence.startsWith('2026-') ? tractorTank(vehicle.name, profile ? profile.subgroup : vehicle.subgroup, vehicle.company, vehicle.fleet) : null;
+    const tank = tractorTank(competence,vehicle.name,profile ? profile.subgroup : vehicle.subgroup,vehicle.fleet,vehicle.aethosVehicleId);
     const activeSource = status
       ? status.estimated
         ? 'AETHOS_RECORDED_STATUS_ESTIMATE'
@@ -212,7 +213,8 @@ export async function getLucasFleetRosterMonth(prisma: PrismaService, competence
     return {
       id: vehicle.id,
       fleet: vehicle.fleet,
-      tractorTankGroup: tank,
+      tractorTankGroup: tank?.group ?? null,
+      attachedTractorFleet: tank?.tractorFleet ?? null,
       name: vehicle.name,
       plate: vehicle.plate,
       subgroup: profile ? profile.subgroup : vehicle.subgroup,

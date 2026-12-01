@@ -7,12 +7,13 @@ describe('composição mensal Lucas 2026',()=>{
     expect(operatedDuringMonth([event],start,end)).toBe(true);
     expect(operatedDuringMonth([event],end,new Date('2026-03-01'))).toBe(false);
   });
-  it('tanque não é caminhão e empresa desconhecida não vira JR',()=>{
-    expect(tractorTank('TANQUE PIPA 5.000 L',null,'Pedra Forte')).toBe('TRATOR AGRICOLA PF');
-    expect(tractorTank('TANQUE PIPA 5000 L',null,'JR Construções')).toBe('TRATORES AGRICOLAS');
-    expect(tractorTank('TANQUE PIPA',null,null)).toBe('SEM EMPRESA CONFIRMADA');
-    expect(tractorTank('TANQUE PIPA 5.000 L',null,'JR Construções','95')).toBe('SEM EMPRESA CONFIRMADA');
-    expect(tractorTank('CAMINHÃO PIPA',null,'JR')).toBeNull();
+  it('agrupa os dois implementos pelos tratores confirmados, sem transferir o proprietário nem confundir caminhão-pipa',()=>{
+    const group=(fleet:string,id:string,c='2026-01',name='TANQUE PIPA 5.000 L')=>tractorTank(c,name,null,fleet,id);
+    expect(group('06','510')).toMatchObject({group:'TRATORES AGRICOLAS',tractorFleet:'69'});
+    expect(group('95','567','2026-12')).toMatchObject({group:'TRATOR AGRICOLA PF',tractorFleet:'168'});
+    expect(group('95','510')).toMatchObject({group:'SEM EMPRESA CONFIRMADA',tractorFleet:null});
+    expect(group('95','567','2025-12')).toBeNull();
+    expect(group('6','510','2026-09','CAMINHÃO PIPA')).toBeNull();
   });
   it('equipe extra de concreto aceita pedreiro, mas o operador principal continua no checklist',()=>{
     const team=[{role:'MASON',employeeKey:'1-12'}];
