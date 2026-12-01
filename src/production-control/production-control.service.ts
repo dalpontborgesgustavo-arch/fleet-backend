@@ -201,7 +201,7 @@ export class ProductionControlService {
       orderBy: [{ engineer: 'asc' }, { workName: 'asc' }, { activity: 'asc' }],
     });
     const base = { competence, weeks: monthWeeks(competence), lines: lines.map(l=>({...l,weeks:l.weeks.filter(w=>w.weekIndex<7)})), supportsMonthArchive: true };
-    if(!calendar || competence<calendarCutover) return base;
+    if(!calendar) return base;
     const periods=civilWeeks(competence);
     const start=periods[0].start,end=periods[periods.length-1].end;
     const adjacent=[start.slice(0,7),end.slice(0,7)].filter(m=>m!==competence);

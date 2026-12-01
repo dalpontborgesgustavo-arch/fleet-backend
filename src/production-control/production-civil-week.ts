@@ -14,6 +14,6 @@ export function civilWeeks(month:string) {
 // Legacy indices are month-local (0..5). Civil slots persist the ISO Monday as YYYYMMDD.
 export function civilPeriod(date:string,month:string) {
   const week=civilWeeks(month).find(w=>w.start===date);
-  if(!week || week.end.slice(0,7)<calendarCutover) throw new BadRequestException('Selecione uma semana de segunda a domingo disponível neste serviço.');
+  if(!week || week.end.slice(0,7)<'2026-10') throw new BadRequestException('Selecione uma semana de segunda a domingo disponível neste serviço.');
   return {...week,slot:Number(date.replace(/-/g,'')),months:[...new Set([date.slice(0,7),week.end.slice(0,7)])]};
 }
