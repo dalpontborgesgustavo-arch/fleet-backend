@@ -32,7 +32,7 @@ const RECORDED_ESTIMATE_SOURCE = 'HISTORICO_RECORDED_ESTIMATE';
 // Operational attachment in the 2026 financial report, independent of legal ownership.
 const tankPairs = [
   { tankId:'510', tankFleet:'6', tractorFleet:'69', group:'TRATORES AGRICOLAS' },
-  { tankId:'567', tankFleet:'95', tractorFleet:'168', group:'TRATOR AGRICOLA PF' },
+  { tankId:'567', tankFleet:'95', tractorFleet:'69', group:'TRATORES AGRICOLAS' },
 ];
 export function tractorTank(competence:string, name:string|null, subgroup:string|null, fleet:string|null, aethosId:string|null) {
   if (!/^2026-(0[1-9]|1[0-2])$/.test(competence)) return null;
