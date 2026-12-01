@@ -19,6 +19,7 @@ import { TotvsFleetMaintenanceReferenceService } from './totvs-fleet-maintenance
 import { CostPurchasesSyncService } from '../cost-purchases/cost-purchases-sync.service';
 import { PurchaseOrdersModule } from '../purchase-orders/purchase-orders.module';
 import { LucasFleetRevenueSyncService } from './lucas-fleet-revenue-sync.service';
+import { LucasProductiveHoursService } from './lucas-productive-hours';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { LucasFleetRevenueSyncService } from './lucas-fleet-revenue-sync.service
   ],
   controllers: [AethosIntegrationController],
   providers: [
+    LucasProductiveHoursService,
     AethosIntegrationService,
     AethosVehicleSyncService,
     UsinaProductionSyncService,

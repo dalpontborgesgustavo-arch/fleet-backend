@@ -25,12 +25,13 @@ function parseMonth(value: unknown) {
   return { key: text, date: new Date(`${text}-01T00:00:00.000Z`) };
 }
 
-function parseGroupKey(value: unknown) {
+function parseGroupKey(value: unknown, competence: string) {
   const key = String(value ?? '').trim().toUpperCase();
+  const isRate = competence.startsWith('2026-') && /^RATE2026:(?:SUBGROUP:[A-Z0-9][A-Z0-9 /()+.-]{0,100}|ROLLER:(CHAPA|PNEU|TERRAPLANAGEM))$/.test(key);
   const isLegacyKey = /^[A-Z0-9_]{1,80}$/.test(key);
   const isSubgroupKey = key.startsWith('SUBGROUP:') && key.length > 'SUBGROUP:'.length;
   const isRollerKey = /^ROLLER:(CHAPA|PNEU|TERRAPLANAGEM)$/.test(key);
-  if (key.length > 160 || /[\u0000-\u001f\u007f]/.test(key) || !(isLegacyKey || isSubgroupKey || isRollerKey)) {
+  if (key.length > 160 || /[\u0000-\u001f\u007f]/.test(key) || !(isLegacyKey || isSubgroupKey || isRollerKey || isRate)) {
     throw new BadRequestException('groupKey do grupo de frota invalido.');
   }
   return key;
@@ -99,7 +100,7 @@ export class FleetResultMonthlySettingsService {
       where: { competence: competence.date },
       orderBy: { groupKey: 'asc' },
     });
-    return { competence: competence.key, rows: rows.map((row) => this.serialize(row)) };
+    return { competence: competence.key, unitRates2026: competence.key.startsWith('2026-'), rows: rows.map((row) => this.serialize(row)) };
   }
 
   async saveMonth(
@@ -126,7 +127,7 @@ export class FleetResultMonthlySettingsService {
         throw new BadRequestException('Cada grupo deve ser um objeto.');
       }
       const record = value as Record<string, unknown>;
-      return { groupKey: parseGroupKey(record.groupKey), amounts: parseAmounts(record) };
+      return { groupKey: parseGroupKey(record.groupKey, competence.key), amounts: parseAmounts(record) };
     });
     if (new Set(rows.map((row) => row.groupKey)).size !== rows.length) {
       throw new BadRequestException('groupKey duplicado na mesma solicitacao.');

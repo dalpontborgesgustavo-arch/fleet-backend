@@ -13,6 +13,7 @@ import { CostPurchasesService } from './cost-purchases.service';
 import { LucasFleetRevenueSyncService } from '../aethos-integration/lucas-fleet-revenue-sync.service';
 import { getLucasFleetGroupLaborActuals } from './lucas-fleet-labor-actuals';
 import { calculateMonthlyKm } from './lucas-fleet-monthly-km';
+import { readProductiveHours } from '../aethos-integration/lucas-productive-hours';
 
 const READ_ROLES = new Set([
   'admin',
@@ -100,6 +101,7 @@ export class LucasFleetActualsController {
       mappedVehicles,
       revenue,
       labor,
+      productiveHours,
     ] = await Promise.all([
       this.prisma.costPurchaseVehicleExpenseFact.groupBy({
         by: ['aethosVehicleId'],
@@ -137,6 +139,7 @@ export class LucasFleetActualsController {
       }),
       this.revenues.monthActuals(month),
       getLucasFleetGroupLaborActuals(this.prisma, competence!),
+      readProductiveHours(this.prisma,month),
     ]);
     const limitations = [
       'Custos e abastecimentos seguem a elegibilidade do relatorio mensal; o faturamento usa o vinculo do veiculo local com o Aethos.',
@@ -164,7 +167,7 @@ export class LucasFleetActualsController {
       labor.groupLaborActuals,
       canReadFleetLaborCost(req.user || {}),
     );
-    if (expenses.length === 0 && fuel.length === 0 && !revenue.coverage) {
+    if (expenses.length === 0 && fuel.length === 0 && !revenue.coverage && !productiveHours.size) {
       return {
         competence,
         rows: [],
@@ -204,6 +207,7 @@ export class LucasFleetActualsController {
     }
     const rows = result.rows.map((row) => ({
       vehicleId: row.vehicleId,
+      productiveHours: productiveHours.get(String(row.aethosVehicleId)) ?? null,
       km: kmByVehicle.get(row.aethosVehicleId) ?? null,
       hours: row.hourMeterReadingCount > 0 ? Number(row.hourMeterHours) : null,
       maintenance: expenseIds.has(row.aethosVehicleId)
@@ -223,6 +227,7 @@ export class LucasFleetActualsController {
         continue;
       rows.push({
         vehicleId: vehicle.id,
+        productiveHours: productiveHours.get(String(vehicle.aethosVehicleId)) ?? null,
         km: null,
         hours: null,
         maintenance: null,
