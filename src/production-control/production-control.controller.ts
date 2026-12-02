@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { JwtGuard } from '../auth/jwt.guard';
 import {
-  assertProductionAccess,
+  assertProductionAccess, assertProductionWrite,
   ProductionActor,
 } from './production-control.access';
 import { ProductionControlService } from './production-control.service';
@@ -47,7 +47,7 @@ export class ProductionControlController {
 
   @Post('lines')
   create(@Req() req: ProductionRequest, @Body() body: unknown) {
-    return this.service.create(body, assertProductionAccess(req.user));
+    return this.service.create(body, assertProductionWrite(req.user));
   }
 
   @Patch('lines/:lineId')
@@ -59,7 +59,7 @@ export class ProductionControlController {
     return this.service.updateLine(
       lineId,
       body,
-      assertProductionAccess(req.user),
+      assertProductionWrite(req.user),
     );
   }
 
@@ -74,7 +74,7 @@ export class ProductionControlController {
       lineId,
       date,
       body,
-      assertProductionAccess(req.user),
+      assertProductionWrite(req.user),
     );
   }
 
@@ -89,13 +89,13 @@ export class ProductionControlController {
       lineId,
       weekIndex,
       body,
-      assertProductionAccess(req.user),
+      assertProductionWrite(req.user),
     );
   }
 
   @Put('lines/:lineId/calendar-weeks/:start')
   civilWeek(@Req() req: ProductionRequest,@Param('lineId') id:string,@Param('start') start:string,@Body() body:unknown) {
-    return this.service.setCivilWeek(id,start,body,assertProductionAccess(req.user));
+    return this.service.setCivilWeek(id,start,body,assertProductionWrite(req.user));
   }
 
   private admin(req: ProductionRequest) {
