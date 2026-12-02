@@ -67,10 +67,8 @@ export function calculateUsinaFinancialMonths(
   let cumulativeComplete = true;
 
   return inputs.map((input) => {
-    const revenueTotal =
-      input.internalRevenue === null || input.externalRevenue === null
-        ? null
-        : decimal(input.internalRevenue).plus(decimal(input.externalRevenue));
+    // The scale includes both works and sales. Billed orders are a separate tax base.
+    const revenueTotal = input.internalRevenue === null ? null : decimal(input.internalRevenue);
     const costTotal = strictCostTotal(input.costs);
     const result =
       revenueTotal === null || costTotal === null

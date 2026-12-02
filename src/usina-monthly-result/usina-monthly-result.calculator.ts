@@ -407,10 +407,7 @@ export function calculateUsinaRevenueMonths(
       competence,
       internal,
       external,
-      totalAmount:
-        internalCovered && externalCovered
-          ? fixed(current.INTERNAL.amount.plus(current.EXTERNAL.amount))
-          : null,
+      totalAmount: internal?.amount ?? null,
     };
   });
 }
