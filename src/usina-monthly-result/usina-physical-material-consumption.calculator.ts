@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { TONNE_AGGREGATE_CANONICAL } from '../common/usina-aggregate-items';
 
 type DecimalInput = Prisma.Decimal | string | number;
 
@@ -92,7 +93,7 @@ function monthCovered(
 
 function inventoryFamily(item: UsinaPhysicalInventoryInput['items'][number]) {
   if (item.aethosItemId !== null) {
-    const mapped = USINA_PHYSICAL_FAMILY_BY_AETHOS_ITEM[item.aethosItemId];
+    const mapped = USINA_PHYSICAL_FAMILY_BY_AETHOS_ITEM[TONNE_AGGREGATE_CANONICAL[item.aethosItemId] ?? item.aethosItemId];
     if (mapped) return mapped;
   }
   const name = item.materialName.trim().toUpperCase();
@@ -128,7 +129,7 @@ export function calculateUsinaPhysicalMaterialConsumptionMonths(
     >
   >();
   for (const movement of movements) {
-    const family = USINA_PHYSICAL_FAMILY_BY_AETHOS_ITEM[movement.aethosItemId];
+    const family = USINA_PHYSICAL_FAMILY_BY_AETHOS_ITEM[TONNE_AGGREGATE_CANONICAL[movement.aethosItemId] ?? movement.aethosItemId];
     if (!family) continue;
     const competence = movement.competence.toISOString().slice(0, 7) + '-01';
     const month =

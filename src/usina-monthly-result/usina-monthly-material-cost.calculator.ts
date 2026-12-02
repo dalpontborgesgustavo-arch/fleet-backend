@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { TONNE_AGGREGATE_CANONICAL } from '../common/usina-aggregate-items';
 
 type DecimalInput = Prisma.Decimal | string | number;
 
@@ -98,6 +99,8 @@ interface MutablePrice {
   factCount: number;
   quantityTon: Prisma.Decimal;
   quantityOriginalByUnit: Map<string, Prisma.Decimal>;
+  m3MaterialAmount: Prisma.Decimal;
+  m3FreightAmount: Prisma.Decimal;
   materialAmount: Prisma.Decimal;
   freightAmount: Prisma.Decimal;
   materialComplete: boolean;
@@ -109,6 +112,8 @@ function emptyPrice(): MutablePrice {
     factCount: 0,
     quantityTon: new Prisma.Decimal(0),
     quantityOriginalByUnit: new Map(),
+    m3MaterialAmount: new Prisma.Decimal(0),
+    m3FreightAmount: new Prisma.Decimal(0),
     materialAmount: new Prisma.Decimal(0),
     freightAmount: new Prisma.Decimal(0),
     materialComplete: true,
@@ -134,9 +139,8 @@ function unitPriceByOriginalUnit(
   if (!quantity || quantity.lte(0)) return null;
   if (kind === 'material' && !price.materialComplete) return null;
   if (kind === 'freight' && !price.freightComplete) return null;
-  const amount =
-    kind === 'material' ? price.materialAmount : price.freightAmount;
-  return amount.div(quantity);
+  if (unit !== 'M3') return null;
+  return (kind === 'material' ? price.m3MaterialAmount : price.m3FreightAmount).div(quantity);
 }
 
 export function calculateUsinaMaterialCostMonths(
@@ -152,7 +156,8 @@ export function calculateUsinaMaterialCostMonths(
   for (const fact of facts) {
     if (fact.dataset !== 'AGGREGATE_RECEIPTS' || fact.movementType !== 'ENTRY')
       continue;
-    const code = AGGREGATES[fact.aethosMaterialId as keyof typeof AGGREGATES];
+    const canonical = TONNE_AGGREGATE_CANONICAL[fact.aethosMaterialId] ?? fact.aethosMaterialId;
+    const code = AGGREGATES[canonical as keyof typeof AGGREGATES];
     if (!code) continue;
     const competence = fact.competence.toISOString().slice(0, 7) + '-01';
     const month = pricesByMonth.get(competence) || {
@@ -173,6 +178,10 @@ export function calculateUsinaMaterialCostMonths(
         (price.quantityOriginalByUnit.get(originalUnit) ||
           new Prisma.Decimal(0)).plus(decimal(fact.quantityOriginal)),
       );
+      if (originalUnit === 'M3') {
+        if (fact.materialAmount !== null) price.m3MaterialAmount = price.m3MaterialAmount.plus(fact.materialAmount);
+        if (fact.freightAmount !== null) price.m3FreightAmount = price.m3FreightAmount.plus(fact.freightAmount);
+      }
     }
     const derivedQuantityTon =
       fact.quantityTon !== null
