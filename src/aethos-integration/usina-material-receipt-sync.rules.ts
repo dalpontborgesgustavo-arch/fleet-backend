@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { TONNE_AGGREGATE_CANONICAL, isTonneUnit } from '../common/usina-aggregate-items';
 import {
   hashCanonicalValue,
   USINA_COMPANY_ID,
@@ -206,7 +207,7 @@ function booleanValue(value: unknown, field: string) {
 }
 
 function materialClass(id: number): UsinaMaterialClass {
-  if ([968, 111, 1465].includes(id)) return 'BRITADO';
+  if ([968, 111, 1465].includes(id) || TONNE_AGGREGATE_CANONICAL[id]) return 'BRITADO';
   if (id === 1813) return 'CAP_50_70';
   if (id === 5525) return 'CAP_BORRACHA';
   if ([5643, 11734].includes(id)) return 'CAP_POLIMERO';
@@ -348,10 +349,13 @@ function normalizeCap(row: AnyRow, index: number): NormalizedMaterialRow {
 function normalizeAggregate(row: AnyRow, index: number): NormalizedMaterialRow {
   const base = common(row);
   if (base.materialClass !== 'BRITADO')
-    throw new BadRequestException('AGGREGATE_RECEIPTS aceita somente itens 111, 968 e 1465');
+    throw new BadRequestException('AGGREGATE_RECEIPTS requer item de britados autorizado');
   const entryId = requiredText(pick(row, ['ID_ENTRADA', 'sourceDocumentId']), 'ID_ENTRADA', 120);
   const lineId = requiredText(pick(row, ['ID_ENTRADAITEM', 'sourceLineId']), 'ID_ENTRADAITEM', 120);
   const freightTypeId = integer(pick(row, ['ID_TIPOFRETE', 'sourceFreightTypeId']), 'ID_TIPOFRETE') as number;
+  if (TONNE_AGGREGATE_CANONICAL[base.aethosMaterialId] &&
+      (freightTypeId !== 2568 || integer(pick(row, ['ID_EMPRESA', 'aethosCompanyId']), 'ID_EMPRESA') !== 1))
+    throw new BadRequestException('Empresa ou rota fora do contrato do agregado em toneladas');
   if (![2062, 2262, 2364, 2568, 2677].includes(freightTypeId))
     throw new BadRequestException(
       'ID_TIPOFRETE deve ser 2062, 2262, 2364, 2568 ou 2677',
@@ -390,8 +394,11 @@ function normalizeAggregate(row: AnyRow, index: number): NormalizedMaterialRow {
     throw new BadRequestException('ENTRADASIMPLES.FL_STATUS deve ser F');
   const dates = dateFields(pick(row, ['DT_EMISSAO', 'occurredAt']), 'DT_EMISSAO');
   const quantityOriginal = positiveDecimal(pick(row, ['QT_ITEM', 'quantityOriginal']), 'QT_ITEM');
-  const quantityUnit = (optionalText(pick(row, ['SG_UNIDADEMEDIDA', 'quantityUnit']), 30) || 'TN').toUpperCase();
-  const quantityTon = ['TN', 'T', 'TON', 'TONELADA', 'TONELADAS'].includes(quantityUnit) ? quantityOriginal : null;
+  const sourceUnit = optionalText(pick(row, ['SG_UNIDADEMEDIDA', 'quantityUnit']), 30);
+  if (TONNE_AGGREGATE_CANONICAL[base.aethosMaterialId] && !isTonneUnit(sourceUnit))
+    throw new BadRequestException('Item de britados em toneladas requer unidade nativa em toneladas');
+  const quantityUnit = (sourceUnit || 'TN').toUpperCase();
+  const quantityTon = isTonneUnit(quantityUnit) ? quantityOriginal : null;
   const materialUnitCost = decimal(pick(row, ['VL_CUSTOITEM', 'materialUnitCost']), 'VL_CUSTOITEM', true);
   const freightQuantity = decimal(pick(row, ['QT_QUANTIDADE', 'freightQuantity']), 'QT_QUANTIDADE', true);
   const freightUnitCost = decimal(pick(row, ['VL_FRETE_UNITARIO', 'freightUnitCost']), 'VL_FRETE_UNITARIO', true);

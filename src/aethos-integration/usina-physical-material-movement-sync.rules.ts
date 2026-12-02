@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { TONNE_AGGREGATE_CANONICAL, isTonneUnit } from '../common/usina-aggregate-items';
 import {
   USINA_COMPANY_ID,
   USINA_PRODUCTION_BATCH_LIMIT,
@@ -10,7 +11,7 @@ export const USINA_PHYSICAL_MATERIAL_MOVEMENT_DATASET =
   'PHYSICAL_MATERIAL_MOVEMENTS' as const;
 export const USINA_PHYSICAL_MATERIAL_ITEM_IDS = [
   93, 111, 968, 1465, 1813, 2023, 3024, 4953, 5525, 5643, 6796, 9312,
-  11734, 15496, 15497, 15498, 15499,
+  11734, 15496, 15497, 15498, 15499, ...Object.keys(TONNE_AGGREGATE_CANONICAL).map(Number),
 ] as const;
 
 type AnyRow = Record<string, unknown>;
@@ -227,6 +228,10 @@ export function normalizeUsinaPhysicalMaterialMovementRows(
       const quantityOriginal = decimal(row.quantityOriginal, 'quantityOriginal')!;
       const quantityTon = decimal(row.quantityTon, 'quantityTon')!;
       const densityTonPerM3 = decimal(row.densityTonPerM3, 'densityTonPerM3', true);
+      if (TONNE_AGGREGATE_CANONICAL[aethosItemId] &&
+          (!isTonneUnit(row.quantityUnit) || !quantityOriginal.eq(quantityTon))) {
+        throw new BadRequestException('Agregado em toneladas requer quantidade nativa igual a quantityTon');
+      }
       if (quantityOriginal.lt(0) || quantityTon.lt(0) || densityTonPerM3?.lte(0))
         throw new BadRequestException('Quantidades devem ser nao negativas e densidade positiva');
       const contentHash = text(row.contentHash, 'contentHash', 64).toLowerCase();
