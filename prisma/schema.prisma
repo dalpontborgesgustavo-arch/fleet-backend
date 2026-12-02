@@ -4570,6 +4570,7 @@ model ProductionControlLine {
 }
 
 model AsphaltProductionDay {
+  adjustedTon Decimal? @db.Decimal(16,3)
   workKey String
   manualWorkName String?
   manualEngineer String?
@@ -4601,6 +4602,19 @@ model AsphaltProductionAccess {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   production Boolean @default(false)
   laboratory Boolean @default(false)
+}
+
+model CivilCrewDay {
+  id String @id @default(uuid())
+  date DateTime @db.Date
+  service String
+  workKey String
+  workName String
+  municipality String?
+  quantity Decimal @db.Decimal(16,3)
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  @@unique([date,service,workKey])
 }
 
 model AsphaltDestination {

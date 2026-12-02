@@ -5,6 +5,7 @@ import { USINA_ASPHALT_TEAM_CONTEXT as plant } from '../usina-asphalt-teams/usin
 import { parseCompetence, parseDateInMonth, parseQuantity, requiredText, optionalText } from './production-control.rules';
 import type { ProductionActor } from './production-control.access';
 import { actualForDay } from './asphalt-day.actual';
+import { asphaltExecution } from './asphalt-execution';
 import { monday, teamWeeks } from './asphalt-team-week';
 import { containsDate, dateKey } from '../usina-asphalt-teams/usina-asphalt-teams.rules';
 
@@ -78,15 +79,18 @@ export class AsphaltDayController {
       return {date,teamId,workCode:target?.line.workCode??null,lineId:target?.line.id,workName:target?.line.workName,
         factId:f.id,weighing:f.weighingId,quantityTon:f.quantityTon.toString(),key:f.sourceRecordId};
     });
-    const external=days.filter(d=>d.plantKey!=='ICARA' && d.externalTon!==null).map(d=>({date:dateKey(d.date),teamId:d.teamId,lineId:d.line.id,
+    const flow=asphaltExecution(tickets,days.filter(d=>d.plantKey==='ICARA').map(d=>({...d,date:dateKey(d.date),adjustedTon:d.adjustedTon?.toString()??null})));
+    const external=days.filter(d=>d.plantKey!=='ICARA' && d.externalTon!==null).map(d=>({date:dateKey(d.date),teamId:d.teamId,lineId:d.line.id,municipality:d.line.municipality,
       workCode:d.line.workCode,workName:d.line.workName,external:true,plantName:d.plantName,quantityTon:d.externalTon!.toString(),key:d.id}));
     const plans=days.map(d=>({date:dateKey(d.date),teamId:d.teamId,plannedTon:d.plannedTon.toString(),externalMissing:d.plantKey!=='ICARA'&&d.externalTon===null}));
-    return {permissions,lines,teams,teamWeeks:teamWeeks([...tickets,...external],plans),weighings:permissions.production?tickets.filter(t=>t.teamId && t.date.startsWith(month)).map(({factId,weighing,date,teamId,quantityTon,lineId,workCode})=>({factId,weighing,date,teamId,quantityTon,lineId,workCode})):[],days:days.filter(d=>d.date>=from && d.date<next).map(d=>{
+    return {permissions,lines,teams,teamWeeks:teamWeeks([...flow.effective,...external],plans),weighings:permissions.production?tickets.filter(t=>t.teamId && t.date.startsWith(month)).map(({factId,weighing,date,teamId,quantityTon,lineId,workCode})=>({factId,weighing,date,teamId,quantityTon,lineId,workCode})):[],days:days.filter(d=>d.date>=from && d.date<next).map(d=>{
       const date=dateKey(d.date);
       const covered=runs.some(r=>dateKey(r.scopeDateFrom)<=date&&dateKey(r.scopeDateTo)>=date&&
         new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(r.generatedAt)>date);
       const unique=days.filter(x=>x.plantKey==='ICARA'&&dateKey(x.date)===date&&x.line.workCode===d.line.workCode&&x.teamId===d.teamId).length===1;
-      return {...d,actual:d.plantKey==='ICARA'?actualForDay({date,teamId:d.teamId,lineId:d.line.id,workCode:unique?d.line.workCode:null},tickets,covered):
+      const scale=actualForDay({date,teamId:d.teamId,lineId:d.line.id,workCode:unique?d.line.workCode:null},flow.allocated,covered);
+      return {...d,scaleTon:d.plantKey==='ICARA'?scale.tons:null,actual:d.plantKey==='ICARA'?
+        (d.adjustedTon!=null?{status:'AJUSTADO',tons:d.adjustedTon.toString()}:flow.pending.has(d.id)?{status:'REVISAR_DISTRIBUICAO',tons:null}:scale):
         {status:d.externalTon===null?'AGUARDANDO_LANCAMENTO':'MANUAL',tons:d.externalTon?.toString()??null}};
     })};
   }
@@ -107,7 +111,9 @@ export class AsphaltDayController {
     const source=plantValues(body), reason=optionalText(body.reason),details=optionalText(body.details,500);
     if(reason && !reasons.includes(reason)) throw new BadRequestException('Motivo inválido.');
     if(source.externalTon!==null && Number(source.externalTon)===0 && (!reason || !details)) throw new BadRequestException('Justifique o executado zero com motivo e descrição.');
-    const changes={plannedTon,...source,manualWorkName,manualMunicipality,manualEngineer,reason,details,productionBy:req.user.sub!,productionAt:new Date()};
+    const adj=body.adjustedTon===undefined?{}:{adjustedTon:parseQuantity(body.adjustedTon,'Executado ajustado',true)};
+    if(adj.adjustedTon!=null&&(source.plantKey!=='ICARA'||(Number(adj.adjustedTon)===0&&(!reason||!details))))throw new BadRequestException('Ajuste disponível em Içara. Para zero, informe motivo e descrição.');
+    const changes={plannedTon,...source,...adj,manualWorkName,manualMunicipality,manualEngineer,reason,details,productionBy:req.user.sub!,productionAt:new Date()};
     return this.db.asphaltProductionDay.upsert({where:{workKey_teamId_date_plantKey:{workKey,teamId,date,plantKey:source.plantKey}},create:{lineId,workKey,teamId,date,...changes},update:changes});
   }
   @Put(':id/destination')

@@ -15,3 +15,10 @@ export function assertProductionAccess(actor?: ProductionActor): string {
   }
   return actor.sub;
 }
+
+export function assertProductionWrite(actor?:ProductionActor) {
+  const id=assertProductionAccess(actor);
+  if(actor?.role==='administrativo_producao' && id==='b6f0e261-d8c8-4d0f-b1ee-f9ec0597e7d5')
+    throw new ForbiddenException('Edição disponível somente em Asfalto por equipe.');
+  return id;
+}

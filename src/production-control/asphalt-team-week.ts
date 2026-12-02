@@ -8,7 +8,7 @@ export function monday(day: string) {
 }
 /** Aggregate tickets independently of manual plans: one weighing item, one contribution. */
 export function teamWeeks(tickets: AsphaltTicket[],plans:{date:string;teamId:string;plannedTon:string;externalMissing:boolean}[] = []) {
-  type DayWork={date:string;workCode:string|null;workName:string|null;plantName:string;tons:Prisma.Decimal};
+  type DayWork={date:string;workCode:string|null;workName:string|null;plantName:string;municipality?:string|null;tons:Prisma.Decimal};
   const weeks = new Map<string,{start:string;teamId:string|null;tons:Prisma.Decimal;rows:Map<string,DayWork>}>();
   const seen=new Set<string>();
   for(const t of tickets) {
@@ -18,7 +18,7 @@ export function teamWeeks(tickets: AsphaltTicket[],plans:{date:string;teamId:str
     const plantName=t.plantName??'Içara';
     const start=monday(t.date), wk=JSON.stringify([t.teamId,start]), dk=JSON.stringify([t.date,t.workCode,t.lineId,plantName]);
     const w=weeks.get(wk)??{start,teamId:t.teamId,tons:new Prisma.Decimal(0),rows:new Map<string,DayWork>()};
-    const d=w.rows.get(dk)??{date:t.date,workCode:t.workCode,workName:t.workName??null,plantName,tons:new Prisma.Decimal(0)};
+    const d=w.rows.get(dk)??{date:t.date,workCode:t.workCode,workName:t.workName??null,municipality:t.municipality??null,plantName,tons:new Prisma.Decimal(0)};
     d.tons=d.tons.plus(t.quantityTon);w.tons=w.tons.plus(t.quantityTon);
     w.rows.set(dk,d);weeks.set(wk,w);
   }

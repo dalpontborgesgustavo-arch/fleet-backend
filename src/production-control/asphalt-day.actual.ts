@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 
 export type AsphaltTicket = {
   date: string; teamId: string | null; workCode: string | null; quantityTon: string; key: string;
-  lineId?: string|null; workName?: string|null; plantName?: string; external?: boolean;
+  lineId?: string|null; workName?: string|null; plantName?: string; municipality?: string|null; external?: boolean;
 };
 // The caller must confirm full-day source coverage before treating absence as zero.
 export function actualForDay(day: { date:string; teamId:string; workCode:string|null; lineId?:string }, tickets: AsphaltTicket[], covered:boolean) {
