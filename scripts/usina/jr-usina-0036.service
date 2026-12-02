@@ -1,0 +1,16 @@
+[Unit]
+Description=JR - atualizar competencias novas da mao de obra da usina de Icara
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/fleet-backend
+ExecStart=/usr/bin/node /opt/jr-usina-0036/sync-0036.cjs
+TimeoutStartSec=150
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+UMask=0077

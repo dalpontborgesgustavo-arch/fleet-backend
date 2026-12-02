@@ -1,0 +1,11 @@
+[Unit]
+Description=JR - verificar folha mensal da usina diariamente
+
+[Timer]
+OnCalendar=*-*-* 09:45:00 America/Sao_Paulo
+RandomizedDelaySec=120
+Persistent=true
+Unit=jr-usina-0036.service
+
+[Install]
+WantedBy=timers.target
