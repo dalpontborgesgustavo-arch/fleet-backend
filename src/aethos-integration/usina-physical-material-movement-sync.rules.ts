@@ -229,7 +229,7 @@ export function normalizeUsinaPhysicalMaterialMovementRows(
       const quantityTon = decimal(row.quantityTon, 'quantityTon')!;
       const densityTonPerM3 = decimal(row.densityTonPerM3, 'densityTonPerM3', true);
       if (TONNE_AGGREGATE_CANONICAL[aethosItemId] &&
-          (!isTonneUnit(row.quantityUnit) || !quantityOriginal.eq(quantityTon))) {
+          (!isTonneUnit(row.quantityUnit) || densityTonPerM3 !== null || !quantityOriginal.eq(quantityTon))) {
         throw new BadRequestException('Agregado em toneladas requer quantidade nativa igual a quantityTon');
       }
       if (quantityOriginal.lt(0) || quantityTon.lt(0) || densityTonPerM3?.lte(0))

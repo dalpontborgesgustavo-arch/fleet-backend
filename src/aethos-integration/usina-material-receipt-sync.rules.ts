@@ -353,10 +353,12 @@ function normalizeAggregate(row: AnyRow, index: number): NormalizedMaterialRow {
   const entryId = requiredText(pick(row, ['ID_ENTRADA', 'sourceDocumentId']), 'ID_ENTRADA', 120);
   const lineId = requiredText(pick(row, ['ID_ENTRADAITEM', 'sourceLineId']), 'ID_ENTRADAITEM', 120);
   const freightTypeId = integer(pick(row, ['ID_TIPOFRETE', 'sourceFreightTypeId']), 'ID_TIPOFRETE') as number;
-  if (TONNE_AGGREGATE_CANONICAL[base.aethosMaterialId] &&
-      (freightTypeId !== 2568 || integer(pick(row, ['ID_EMPRESA', 'aethosCompanyId']), 'ID_EMPRESA') !== 1))
-    throw new BadRequestException('Empresa ou rota fora do contrato do agregado em toneladas');
-  if (![2062, 2262, 2364, 2568, 2677].includes(freightTypeId))
+  if (TONNE_AGGREGATE_CANONICAL[base.aethosMaterialId]) {
+    if (![2568,4556,4557].includes(freightTypeId) ||
+        integer(pick(row, ['ID_EMPRESA', 'aethosCompanyId']), 'ID_EMPRESA') !== 1 ||
+        integer(pick(row, ['ID_FORNECEDOR', 'supplierId']), 'ID_FORNECEDOR') !== 3092)
+      throw new BadRequestException('Empresa, fornecedor ou rota fora do contrato do agregado em toneladas');
+  } else if (![2062, 2262, 2364, 2568, 2677].includes(freightTypeId))
     throw new BadRequestException(
       'ID_TIPOFRETE deve ser 2062, 2262, 2364, 2568 ou 2677',
     );

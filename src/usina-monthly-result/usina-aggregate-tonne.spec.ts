@@ -25,11 +25,13 @@ it('não rotula uma tarifa TN como R$/m³ nem soma as famílias duas vezes',()=>
   expect(p.BRITA_3_4.quantityTon).toBe('10.000000');
 });
 it('rejeita item novo sem unidade, unidade incompatível e item desconhecido',()=>{
-  const row={DS_ITEM:'Pedrisco',ID_EMPRESA:1,ID_ITEM:17788,ID_ENTRADA:123,ID_ENTRADAITEM:456,ID_TIPOFRETE:2568,FL_STATUS:'F',DT_EMISSAO:'2026-10-12',QT_ITEM:'5',VL_CUSTOITEM:'10',VL_FRETE:'15'};
+  const row={DS_ITEM:'Pedrisco',ID_EMPRESA:1,ID_FORNECEDOR:3092,ID_ITEM:17788,ID_ENTRADA:123,ID_ENTRADAITEM:456,ID_TIPOFRETE:2568,FL_STATUS:'F',DT_EMISSAO:'2026-10-12',QT_ITEM:'5',VL_CUSTOITEM:'10',VL_FRETE:'15'};
   const ok=normalizeUsinaMaterialRows([{...row,SG_UNIDADEMEDIDA:'TN'}],envelope);
   expect(ok.rejected).toEqual([]);
   expect(ok.accepted[0].aethosMaterialId).toBe(17788);
   expect(ok.accepted[0].quantityTon?.toString()).toBe('5');
   expect(ok.accepted[0].materialAmount?.toString()).toBe('50');
+  for(const id of [4556,4557]) expect(normalizeUsinaMaterialRows([{...row,SG_UNIDADEMEDIDA:'TN',ID_TIPOFRETE:id}],envelope).rejected).toEqual([]);
+  for(const overrides of [{ID_FORNECEDOR:7},{ID_EMPRESA:2},{ID_TIPOFRETE:2262},{ID_ITEM:111,ID_TIPOFRETE:4556}])expect(normalizeUsinaMaterialRows([{...row,SG_UNIDADEMEDIDA:'TN',...overrides}],envelope).rejected).toHaveLength(1);
   for(const r of [{...row,SG_UNIDADEMEDIDA:'M3'},row,{...row,ID_ITEM:999999,SG_UNIDADEMEDIDA:'TN'}])expect(normalizeUsinaMaterialRows([r],envelope).rejected).toHaveLength(1);
 });
