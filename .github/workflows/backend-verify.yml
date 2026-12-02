@@ -66,6 +66,8 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jr_migration_rehearsal
     steps:
       - uses: actions/checkout@v4
+      - name: Verify native tonne freight routes against PostgreSQL
+        run: psql "$DATABASE_URL" -X -f scripts/rehearse-usina-native-tonne-freights.sql
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
