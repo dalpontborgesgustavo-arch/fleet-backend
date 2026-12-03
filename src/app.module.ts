@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
+import { SgiModule } from './sgi/sgi.module';
 import { AppService } from './app.service';
 import { AethosIntegrationModule } from './aethos-integration/aethos-integration.module';
 import { AuthModule } from './auth/auth.module';
@@ -50,6 +51,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
     PrismaModule,
+    SgiModule,
     StorageModule,
     ChecklistTemplateModule,
     CommercialIndicatorsModule,

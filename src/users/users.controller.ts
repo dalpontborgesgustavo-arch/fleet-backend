@@ -182,6 +182,7 @@ export class UsersController {
         password: hashed,
         role,
         mustChangePassword: true,
+        canManageSgiDocuments: actorRole === 'admin' && data.canManageSgiDocuments === true,
         phone: normalizeOptionalText(data.phone),
         city: normalizeOptionalText(data.city),
         tipoFrota: role === 'supervisor' ? (data.tipoFrota ?? null) : null,
@@ -234,6 +235,8 @@ export class UsersController {
     const fleetAccess = normalizeFinancialFleetAccess(nextRole, data, existing);
 
     const updateData: any = {
+      canManageSgiDocuments: actorRole === 'admin' && data.canManageSgiDocuments !== undefined
+        ? data.canManageSgiDocuments === true : existing.canManageSgiDocuments,
       email: data.email,
       name: data.name,
       role: nextRole,
