@@ -96,6 +96,7 @@ jobs:
       - run: npx prisma db execute --file scripts/asphalt/rehearsal-parent-tables.sql --schema prisma/schema.prisma
       - run: npx prisma db execute --file prisma/migrations/20261123160000_asphalt_production_day/migration.sql --schema prisma/schema.prisma
       - run: npx prisma db execute --file prisma/migrations/20261202200000_production_crew_days/migration.sql --schema prisma/schema.prisma
+      - run: npx prisma db execute --file prisma/migrations/20261203190000_civil_crew_workspace/migration.sql --schema prisma/schema.prisma
       - run: >-
           node -e 'const {PrismaClient}=require("@prisma/client");const db=new PrismaClient();Promise.all([db.civilCrewDay.count(),db.asphaltProductionDay.findMany({select:{adjustedTon:true},take:1})]).then(([n])=>{if(n!==0)process.exitCode=1}).catch(()=>{process.exitCode=1}).finally(()=>db.$disconnect())'
       # Rehearse the new additive field against the existing Occurrence key shape.
