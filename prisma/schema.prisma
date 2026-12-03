@@ -4635,6 +4635,25 @@ model AsphaltProductionAccess {
   laboratory Boolean @default(false)
 }
 
+// Equipe 01 (the single operational civil crew). Its plans never modify actuals.
+model CivilCrewPlan {
+  period String
+  start DateTime @db.Date
+  service String
+  quantity Decimal @db.Decimal(16,3)
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  @@id([period,start,service])
+}
+
+model CivilCrewStoppage {
+  date DateTime @id @db.Date
+  reason String
+  details String
+  updatedBy String
+  updatedAt DateTime @updatedAt
+}
+
 model CivilCrewDay {
   id String @id @default(uuid())
   date DateTime @db.Date
