@@ -35,3 +35,7 @@ A quantidade está em décimos de milésimo de unidade (10.000 por unidade). O c
 A extração mensal inclui as vigências disponíveis no cadastro de preços da JR MAT para os produtos ativos. O GIV mantém a vigência atualmente cadastrada por produto e tabela. Uma promoção antiga substituída no cadastro só pode ser recuperada de uma extração ou relatório preservado da época. Conserve a versão anterior ao atualizar um mês fechado.
 
 O painel usa as linhas de venda faturadas dentro de cada vigência, com o faturamento do item e o custo registrado na venda. A margem é a soma do lucro bruto dividida pela soma das vendas. A opção sem cimento filtra pelo grupo de produto do GIV. Movimentos de crédito e estoque ficam fora dessa visão de vendas.
+
+## Vendas por forma de pagamento
+
+A extração traz os lançamentos do Fechamento de Caixa sintético da JR MAT, caixa 2. Cada linha contém a referência no GIV e o valor daquela modalidade em centavos. Abertura e retiradas para o cofre ficam fora do gráfico. O dinheiro inclui troco e devoluções em espécie com sinal negativo. O crédito de devolução usado para pagar uma venda aparece na modalidade Devolução. PIX e cartões usam os valores individuais da administradora. O crediário desconsidera as notas canceladas até o fim do período consultado. Os recebimentos de títulos entram na data em que passaram pelo caixa. O controle semanal de pedidos a cobrar na entrega tem origem separada.
