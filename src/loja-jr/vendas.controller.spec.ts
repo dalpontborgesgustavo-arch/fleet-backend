@@ -6,6 +6,30 @@ import { join } from 'node:path';
 
 describe('Vendas da loja JR', () => {
   const controller = new LojaVendasController();
+  it('protege o ranking e seus arquivos de detalhe pela mesma autorização da loja', async () => {
+    const user = { role: 'motorista' };
+    const version = '20261204T150000000000Z';
+    await expect(controller.ranking({ user })).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(
+      controller.seller({ user }, version, '2026', '123'),
+    ).rejects.toThrow(ForbiddenException);
+    for (const invalid of [
+      ['..', '2026', '123'],
+      [version, '../2026', '123'],
+      [version, '2026', '../acessos'],
+    ]) {
+      await expect(
+        controller.seller(
+          { user: { role: 'loja_jr' } },
+          invalid[0],
+          invalid[1],
+          invalid[2],
+        ),
+      ).rejects.toThrow(BadRequestException);
+    }
+  });
   it('autoriza individualmente o CEO e entrega o mesmo arquivo ao perfil da loja', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'jr-vendas-test-'));
     const previous = process.env.JR_LOJA_VENDAS_DIR;
