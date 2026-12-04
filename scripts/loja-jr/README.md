@@ -29,3 +29,9 @@ python scripts/loja-jr/exportar_ranking.py --cliente "$HOME\Documents\Codex\jr-g
 ```
 
 A quantidade está em décimos de milésimo de unidade (10.000 por unidade). O campo `revenueScale` informa a escala monetária: 1.000.000 por real para preservar as seis casas do GIV antes de somar. Publique a pasta da versão no diretório privado `ranking` da API antes de substituir o `indice.json` por renomeação atômica. Mantenha as versões anteriores disponíveis para consultas que já abriram o gráfico.
+
+## Margem das promoções
+
+A extração mensal inclui as vigências disponíveis no cadastro de preços da JR MAT para os produtos ativos. O GIV mantém a vigência atualmente cadastrada por produto e tabela. Uma promoção antiga substituída no cadastro só pode ser recuperada de uma extração ou relatório preservado da época. Conserve a versão anterior ao atualizar um mês fechado.
+
+O painel usa as linhas de venda faturadas dentro de cada vigência, com o faturamento do item e o custo registrado na venda. A margem é a soma do lucro bruto dividida pela soma das vendas. A opção sem cimento filtra pelo grupo de produto do GIV. Movimentos de crédito e estoque ficam fora dessa visão de vendas.
