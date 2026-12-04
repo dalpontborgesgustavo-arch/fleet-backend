@@ -2097,6 +2097,20 @@ model UsinaForecastHistory {
   @@index([actorId])
 }
 
+model UsinaDirectSaleTaxSource {
+  companyId String
+  unitId String
+  competence DateTime @db.Date
+  kind String
+  asOf DateTime @db.Timestamptz(6)
+  base Decimal @db.Decimal(20, 6)
+  itemCount Int
+  reference String
+  evidence Json
+
+  @@id([companyId, unitId, competence, kind, asOf])
+}
+
 model UsinaMonthlyCostConfig {
   id            String                      @id @default(uuid())
   companyId     String
