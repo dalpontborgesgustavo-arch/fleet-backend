@@ -10,17 +10,32 @@ import {
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
-import { open, readdir } from 'node:fs/promises';
+import { open, readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { JwtGuard } from '../auth/jwt.guard';
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-function authorize(role: string) {
-  if (role !== 'ceo' && role !== 'loja_jr') {
-    throw new ForbiddenException('Acesso restrito à Loja JR.');
+type StoreUser = { role: string; sub?: string };
+
+async function canView(user: StoreUser) {
+  if (user.role === 'loja_jr') return true;
+  if (user.role !== 'ceo' || !user.sub) return false;
+  try {
+    const owners: unknown = JSON.parse(
+      await readFile(join(directory(), 'acessos.json'), 'utf8'),
+    );
+    return Array.isArray(owners) && owners.includes(user.sub);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
   }
+}
+
+async function authorize(user: StoreUser) {
+  if (!(await canView(user)))
+    throw new ForbiddenException('Acesso restrito à Loja JR.');
 }
 
 function directory() {
@@ -32,10 +47,16 @@ function directory() {
 @Controller('loja/vendas')
 @UseGuards(JwtGuard)
 export class LojaVendasController {
+  @Get('acesso')
+  @Header('Cache-Control', 'private, no-store')
+  async access(@Req() req: { user: StoreUser }) {
+    return { allowed: await canView(req.user) };
+  }
+
   @Get('meses')
   @Header('Cache-Control', 'private, no-store')
-  async months(@Req() req: { user: { role: string } }) {
-    authorize(req.user.role);
+  async months(@Req() req: { user: StoreUser }) {
+    await authorize(req.user);
     try {
       const entries = await readdir(directory(), { withFileTypes: true });
       return entries
@@ -52,11 +73,8 @@ export class LojaVendasController {
 
   @Get(':month')
   @Header('Cache-Control', 'private, no-store')
-  async month(
-    @Req() req: { user: { role: string } },
-    @Param('month') month: string,
-  ) {
-    authorize(req.user.role);
+  async month(@Req() req: { user: StoreUser }, @Param('month') month: string) {
+    await authorize(req.user);
     if (!monthPattern.test(month))
       throw new BadRequestException('Mês inválido.');
     try {
