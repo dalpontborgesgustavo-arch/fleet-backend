@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
+from pagamentos import consultar_pagamentos
 from promocoes import consultar_promocoes
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -50,7 +51,8 @@ for row in csv.DictReader(io.StringIO(result.stdout, newline="")):
     ))
 promocoes = consultar_promocoes(args.cliente.resolve(), inicio, ultimo + timedelta(days=1))
 snapshot = dict(month=args.mes, through=ultimo.isoformat(), updatedAt=atualizado,
-                rows=linhas, promotions=promocoes)
+                rows=linhas, promotions=promocoes,
+                payments=consultar_pagamentos(args.cliente.resolve(), inicio, ultimo + timedelta(days=1)))
 args.destino.mkdir(parents=True, exist_ok=True)
 with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.destino, delete=False) as output:
     json.dump(snapshot, output, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
