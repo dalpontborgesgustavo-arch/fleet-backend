@@ -71,20 +71,52 @@ export class LojaVendasController {
     }
   }
 
+  @Get('ranking/indice')
+  @Header('Cache-Control', 'private, no-store')
+  async ranking(@Req() req: { user: StoreUser }) {
+    await authorize(req.user);
+    return this.jsonFile(join(directory(), 'ranking', 'indice.json'));
+  }
+
+  @Get('ranking/:version/:year/:seller')
+  @Header('Cache-Control', 'private, no-store')
+  async seller(
+    @Req() req: { user: StoreUser },
+    @Param('version') version: string,
+    @Param('year') year: string,
+    @Param('seller') seller: string,
+  ) {
+    await authorize(req.user);
+    if (
+      !/^\d{8}T\d{12}Z$/.test(version) ||
+      !/^\d{4}$/.test(year) ||
+      !/^(?:\d{1,10}|sem)$/.test(seller)
+    ) {
+      throw new BadRequestException('Seleção de vendedor inválida.');
+    }
+    return this.jsonFile(
+      join(directory(), 'ranking', version, `${year}-${seller}.json`),
+    );
+  }
+
   @Get(':month')
   @Header('Cache-Control', 'private, no-store')
   async month(@Req() req: { user: StoreUser }, @Param('month') month: string) {
     await authorize(req.user);
     if (!monthPattern.test(month))
       throw new BadRequestException('Mês inválido.');
+    return this.jsonFile(join(directory(), month + '.json'));
+  }
+
+  private async jsonFile(path: string) {
     try {
-      const file = await open(join(directory(), month + '.json'), 'r');
+      const file = await open(path, 'r');
       return new StreamableFile(file.createReadStream(), {
         type: 'application/json; charset=utf-8',
       });
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT')
-        throw new NotFoundException('Mês indisponível.');
+        throw new NotFoundException('Período indisponível.');
       throw err;
     }
   }
