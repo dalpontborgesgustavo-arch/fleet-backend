@@ -32,7 +32,10 @@ export function laboratoryValues(value: unknown) {
   const result: Record<string,string> = {};
   for (const [key,v] of Object.entries(value)) {
     if (typeof v !== 'string' || v.length > 500) throw new BadRequestException('Valor de ensaio inválido.');
-    if (v.trim()) result[key] = v.trim();
+    if (v.trim()) result[key] = /^na$/i.test(v.trim()) ? "NA" : v.trim();
+  }
+  if (labFields.some(field => !result[field])) {
+    throw new BadRequestException('Preencha todos os campos do ensaio. Quando não se aplicar, informe NA.');
   }
   return result;
 }

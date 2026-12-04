@@ -6,8 +6,12 @@ describe('Qualidade do Asfalto',()=>{
   it('allows laboratory writes, not production writes or general module access', async()=>{
     const updateMany=jest.fn().mockResolvedValue({count:1});
     const controller=new AsphaltDayController({asphaltProductionDay:{updateMany}} as any);
-    await expect(controller.lab(req,'day',{granulometria:' OK '})).resolves.toEqual({saved:true});
-    expect(updateMany.mock.calls[0][0].data).toMatchObject({laboratory:{granulometria:'OK'},laboratoryBy:'qa'});
+    const full={cap:'NA',teorProjeto:'0',teorRealizado:'NA',granulometria:' OK ',espessuraProjeto:'5',sondagem:'NA',espessuraExecutada:'4,7',compactacao:'NA',vazios:'NA',observacoes:' na '};
+    await expect(controller.lab(req,'day',{granulometria:'OK'})).rejects.toThrow('todos os campos');
+    await expect(controller.lab(req,'day',{...full,observacoes:'  '})).rejects.toThrow('todos os campos');
+    expect(updateMany).not.toHaveBeenCalled();
+    await expect(controller.lab(req,'day',full)).resolves.toEqual({saved:true});
+    expect(updateMany.mock.calls[0][0].data).toMatchObject({laboratory:{granulometria:'OK',observacoes:'NA',teorProjeto:'0'},laboratoryBy:'qa'});
     await expect(controller.plan(req,{})).rejects.toThrow(ForbiddenException);
     expect(()=>assertProductionAccess(req.user)).toThrow(ForbiddenException);
   });
