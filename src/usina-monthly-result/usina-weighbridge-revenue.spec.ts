@@ -1,4 +1,4 @@
-import { calculateSalesTaxOnExternalRevenue, calculateUsinaFinancialMonths, USINA_ACTUAL_COST_LINES } from './usina-monthly-financial.calculator';
+import { calculateUsinaFinancialMonths, USINA_ACTUAL_COST_LINES } from './usina-monthly-financial.calculator';
 import { calculateUsinaRevenueMonths, RevenueCoverageInput } from './usina-monthly-result.calculator';
 
 describe('Faturamento da usina pela balança', () => {
@@ -17,9 +17,9 @@ describe('Faturamento da usina pela balança', () => {
     expect(calculateUsinaRevenueMonths(2026, facts, [coverage('EXTERNAL_REVENUE')])[6].totalAmount).toBeNull();
     expect(calculateUsinaRevenueMonths(2026, [], [coverage('INTERNAL_REVENUE')])[6].totalAmount).toBe('0.000000');
   });
-  it('não soma pedidos ao resultado nem ao acumulado e preserva o imposto sobre a base externa', () => {
-    const tax = calculateSalesTaxOnExternalRevenue('4812190.36', '0.10');
-    expect(tax).toBe('481219.036000');
+  it('não soma pedidos ao resultado nem ao acumulado e usa a linha de imposto fornecida', () => {
+    // Fixture contábil isolada: a escolha da base fiscal é testada em usina-direct-sale-tax.spec.ts.
+    const tax = '481219.036000';
     const costs = { ...Object.fromEntries(USINA_ACTUAL_COST_LINES.map(k => [k, 0])), IMPOSTO_VENDA: tax, BRITADOS: '3879955.394' };
     const month = { competence: '2026-07-01', internalRevenue: '4965280.55', externalRevenue: '4812190.36', costs };
     const [july, august] = calculateUsinaFinancialMonths([month, { ...month, competence: '2026-08-01' }]);

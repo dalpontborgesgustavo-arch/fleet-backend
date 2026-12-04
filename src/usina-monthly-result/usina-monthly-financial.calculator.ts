@@ -31,14 +31,6 @@ export interface UsinaFinancialMonthInput {
   costs: Partial<Record<UsinaActualCostLine, DecimalInput | null>>;
 }
 
-export function calculateSalesTaxOnExternalRevenue(
-  externalRevenue: DecimalInput | null,
-  taxRate: DecimalInput | null,
-) {
-  if (externalRevenue === null || taxRate === null) return null;
-  return fixed(decimal(externalRevenue).mul(decimal(taxRate)));
-}
-
 function decimal(value: DecimalInput) {
   return new Prisma.Decimal(value);
 }

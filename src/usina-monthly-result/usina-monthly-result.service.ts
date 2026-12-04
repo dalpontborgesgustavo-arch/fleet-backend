@@ -5,16 +5,14 @@ import {
   Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { directSaleTax } from './usina-direct-sale-tax';
 import { PrismaService } from '../prisma/prisma.service';
 import { USINA_FORECAST_CONTEXT } from '../usina-forecasts/usina-forecasts.service';
 import {
   calculateUsinaProductionMonths,
   calculateUsinaRevenueMonths,
 } from './usina-monthly-result.calculator';
-import {
-  calculateSalesTaxOnExternalRevenue,
-  calculateUsinaFinancialMonths,
-} from './usina-monthly-financial.calculator';
+import { calculateUsinaFinancialMonths } from './usina-monthly-financial.calculator';
 import { calculateUsinaMaterialCostMonths } from './usina-monthly-material-cost.calculator';
 import { calculateUsinaOperationalCostMonths } from './usina-monthly-operational-cost.calculator';
 import { calculateUsinaCapCostMonths } from './usina-monthly-cap-cost.calculator';
@@ -421,6 +419,7 @@ export class UsinaMonthlyResultService {
     const cumulativeQueryStart = maintenanceCumulativeQueryStart(year);
 
     const [
+      taxClosures,
       facts,
       revenueFacts,
       materialFacts,
@@ -441,6 +440,21 @@ export class UsinaMonthlyResultService {
       fleetLaborDatasetActivation,
       completedRuns,
     ] = await Promise.all([
+      this.prisma.usinaDirectSaleTaxSource.findMany({
+        where: {
+          companyId: USINA_FORECAST_CONTEXT.companyId,
+          unitId: USINA_FORECAST_CONTEXT.unitId,
+          competence: { gte: yearStart, lt: nextYear },
+        },
+        select: {
+          competence: true,
+          kind: true,
+          asOf: true,
+          base: true,
+          itemCount: true,
+          reference: true,
+        },
+      }),
       this.prisma.usinaProductionFact.findMany({
         where: {
           companyId: USINA_FORECAST_CONTEXT.companyId,
@@ -466,6 +480,10 @@ export class UsinaMonthlyResultService {
         },
         select: {
           revenueType: true,
+          originFlag: true,
+          entryExitFlag: true,
+          weighingStatus: true,
+          weighingVehicleStatus: true,
           classification: true,
           competence: true,
           sourceRecordId: true,
@@ -910,46 +928,20 @@ export class UsinaMonthlyResultService {
     const revenueByCompetence = new Map(
       revenueMonths.map((month) => [month.competence, month]),
     );
-    const revenueDocumentsByCompetence = new Map<
-      string,
-      {
-        INTERNAL: Array<{
-          sourceRecordId: string;
-          sourceOrderId: string | null;
-          sourceDocumentId: string;
-          sourceLineId: string | null;
-          aethosProductId: number;
-          productDescription: string;
-          amount: string;
-        }>;
-        EXTERNAL: Array<{
-          sourceRecordId: string;
-          sourceOrderId: string | null;
-          sourceDocumentId: string;
-          sourceLineId: string | null;
-          aethosProductId: number;
-          productDescription: string;
-          amount: string;
-        }>;
-      }
-    >();
+    const saleWeighings = new Map<string, typeof revenueFacts>();
     for (const fact of revenueFacts) {
-      const competence = fact.competence.toISOString().slice(0, 10);
-      const bucket = revenueDocumentsByCompetence.get(competence) || {
-        INTERNAL: [],
-        EXTERNAL: [],
-      };
-      const revenueType = fact.revenueType as 'INTERNAL' | 'EXTERNAL';
-      bucket[revenueType].push({
-        sourceRecordId: fact.sourceRecordId,
-        sourceOrderId: fact.sourceOrderId,
-        sourceDocumentId: fact.sourceDocumentId,
-        sourceLineId: fact.sourceLineId,
-        aethosProductId: fact.aethosProductId,
-        productDescription: fact.productDescription,
-        amount: fact.amount.toFixed(6),
-      });
-      revenueDocumentsByCompetence.set(competence, bucket);
+      if (
+        fact.revenueType !== 'INTERNAL' ||
+        fact.originFlag !== 'VEN' ||
+        fact.entryExitFlag !== 'S' ||
+        fact.weighingStatus !== 'FIN' ||
+        fact.weighingVehicleStatus !== 'FIN'
+      )
+        continue;
+      const month = fact.competence.toISOString().slice(0, 10);
+      const bucket = saleWeighings.get(month) ?? [];
+      bucket.push(fact);
+      saleWeighings.set(month, bucket);
     }
     const materialCostMonths = calculateUsinaMaterialCostMonths(
       year,
@@ -1665,18 +1657,13 @@ export class UsinaMonthlyResultService {
         external: null,
         totalAmount: null,
       };
-      const externalSalesTax = calculateSalesTaxOnExternalRevenue(
-        revenue.external?.amount ?? null,
-        config?.taxRate ?? null,
+      const salesTax = directSaleTax(
+        taxClosures.filter(
+          (c) => c.competence.toISOString().slice(0, 10) === competence,
+        ),
+        saleWeighings.get(competence) ?? [],
+        revenue.internal !== null,
       );
-      const revenueDocuments = revenueDocumentsByCompetence.get(competence) || {
-        INTERNAL: [],
-        EXTERNAL: [],
-      };
-      const uniqueDocumentCount = (type: 'INTERNAL' | 'EXTERNAL') =>
-        new Set(
-          revenueDocuments[type].map((document) => document.sourceDocumentId),
-        ).size;
       return {
         competence,
         production: productionByCompetence.get(competence)?.production ?? null,
@@ -1701,36 +1688,9 @@ export class UsinaMonthlyResultService {
         },
         calculated: {
           physicalMaterialConsumption: physicalConsumption,
-          salesTaxOnExternalRevenue: externalSalesTax,
-          salesTaxEvidence: {
-            sourceTable: 'UsinaRevenueFact',
-            includedCriterion: 'active = true AND revenueType = EXTERNAL',
-            excludedCriterion: 'active = true AND revenueType = INTERNAL',
-            sourceComplete: revenue.external !== null,
-            taxableBase: revenue.external?.amount ?? null,
-            taxRate: value(config?.taxRate),
-            taxAmount: externalSalesTax,
-            externalIncluded: {
-              factCount: revenue.external?.factCount ?? null,
-              documentCount:
-                revenue.external === null
-                  ? null
-                  : uniqueDocumentCount('EXTERNAL'),
-              amount: revenue.external?.amount ?? null,
-              byClassification: revenue.external?.byClassification ?? null,
-              sampleDocuments: revenueDocuments.EXTERNAL.slice(0, 20),
-            },
-            internalExcluded: {
-              factCount: revenue.internal?.factCount ?? null,
-              documentCount:
-                revenue.internal === null
-                  ? null
-                  : uniqueDocumentCount('INTERNAL'),
-              amount: revenue.internal?.amount ?? null,
-              byClassification: revenue.internal?.byClassification ?? null,
-              sampleDocuments: revenueDocuments.INTERNAL.slice(0, 20),
-            },
-          },
+          directSaleTax: salesTax,
+          // Legacy API name; never sum the unclassified external orders as taxable sales.
+          salesTaxOnExternalRevenue: salesTax.amount,
           capCosts: capCost
             ? {
                 ...capCost,
@@ -1797,7 +1757,7 @@ export class UsinaMonthlyResultService {
             FRETE_BRITADOS:
               month.calculated.materialCosts?.costs.FRETE_BRITADOS ?? null,
             DEPRECIACAO_USINA: month.parameters.depreciationMonthly,
-            IMPOSTO_VENDA: month.calculated.salesTaxOnExternalRevenue,
+            IMPOSTO_VENDA: month.calculated.directSaleTax.amount,
           },
         })),
       ).map((month) => [month.competence, month]),
