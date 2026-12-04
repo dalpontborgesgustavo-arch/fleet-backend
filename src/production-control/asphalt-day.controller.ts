@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, ConflictException, Delete, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtGuard } from '../auth/jwt.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { USINA_ASPHALT_TEAM_CONTEXT as plant } from '../usina-asphalt-teams/usina-asphalt-teams.rules';
@@ -32,7 +32,10 @@ export function laboratoryValues(value: unknown) {
   const result: Record<string,string> = {};
   for (const [key,v] of Object.entries(value)) {
     if (typeof v !== 'string' || v.length > 500) throw new BadRequestException('Valor de ensaio inválido.');
-    if (v.trim()) result[key] = v.trim();
+    if (v.trim()) result[key] = /^na$/i.test(v.trim()) ? "NA" : v.trim();
+  }
+  if (labFields.some(field => !result[field])) {
+    throw new BadRequestException('Preencha todos os campos do ensaio. Quando não se aplicar, informe NA.');
   }
   return result;
 }
@@ -114,7 +117,43 @@ export class AsphaltDayController {
     const adj=body.adjustedTon===undefined?{}:{adjustedTon:parseQuantity(body.adjustedTon,'Executado ajustado',true)};
     if(adj.adjustedTon!=null&&(source.plantKey!=='ICARA'||(Number(adj.adjustedTon)===0&&(!reason||!details))))throw new BadRequestException('Ajuste disponível em Içara. Para zero, informe motivo e descrição.');
     const changes={plannedTon,...source,...adj,manualWorkName,manualMunicipality,manualEngineer,reason,details,productionBy:req.user.sub!,productionAt:new Date()};
+    if(body.id){
+      const id=requiredText(body.id,'Lançamento'), version=this.version(body.version);
+      return this.db.$transaction(async tx=>{
+        const old=await tx.asphaltProductionDay.findUnique({where:{id},include:{_count:{select:{destinations:true}}}});
+        if(!old) throw new NotFoundException('Lançamento não encontrado.');
+        if(old.teamId!==teamId||dateKey(old.date)!==dateKey(date)) throw new BadRequestException('Equipe e dia não podem ser trocados.');
+        if(+old.productionAt!==+version) throw new ConflictException('Lançamento alterado. Recarregue a semana.');
+        const moving=old.workKey!==workKey||old.plantKey!==source.plantKey;
+        if(moving && (old.laboratoryAt||old.laboratory||old._count.destinations)) throw new ConflictException('Há ensaio ou pesagem vinculada. Confira o vínculo antes de trocar obra ou usina.');
+        if(old.laboratoryAt && (source.plantKey==='ICARA'?adj.adjustedTon!=null&&Number(adj.adjustedTon)===0:!Number(source.externalTon))) throw new ConflictException('Há ensaio vinculado. Confira a produção antes de zerar o executado.');
+        if(moving && await tx.asphaltProductionDay.findUnique({where:{workKey_teamId_date_plantKey:{workKey,teamId,date,plantKey:source.plantKey}}})) throw new ConflictException('Já existe um lançamento para esta obra e usina neste dia.');
+        return tx.asphaltProductionDay.update({where:{id},data:{...changes,adjustedTon:source.plantKey==='ICARA'?adj.adjustedTon:null,lineId,workKey}});
+      },{isolationLevel:'Serializable'});
+    }
+    if(body.createOnly===true){
+      try{return await this.db.asphaltProductionDay.create({data:{lineId,workKey,teamId,date,...changes}})}
+      catch(e){if((e as {code?:string}).code==='P2002')throw new ConflictException('Já existe um lançamento para esta obra e usina. Recarregue a semana.');throw e;}
+    }
     return this.db.asphaltProductionDay.upsert({where:{workKey_teamId_date_plantKey:{workKey,teamId,date,plantKey:source.plantKey}},create:{lineId,workKey,teamId,date,...changes},update:changes});
+  }
+  private version(value:unknown){
+    const d=new Date(String(value??''));
+    if(!Number.isFinite(+d)) throw new BadRequestException('Recarregue o lançamento antes de alterá-lo.');
+    return d;
+  }
+  @Delete(':id')
+  async remove(@Req() req:Request,@Param('id') id:string,@Query('version') version:string){
+    await this.access(req,'production');
+    const at=this.version(version);
+    return this.db.$transaction(async tx=>{
+      const d=await tx.asphaltProductionDay.findUnique({where:{id},include:{_count:{select:{destinations:true}}}});
+      if(!d) throw new NotFoundException('Lançamento não encontrado.');
+      if(+d.productionAt!==+at) throw new ConflictException('Lançamento alterado. Recarregue a semana.');
+      if(d.laboratoryAt||d.laboratory||d._count.destinations) throw new ConflictException('Lançamento com ensaio ou pesagem vinculada. A exclusão foi bloqueada.');
+      await tx.asphaltProductionDay.delete({where:{id}});
+      return {removed:true};
+    },{isolationLevel:'Serializable'});
   }
   @Put(':id/destination')
   async destination(@Req() req:Request,@Param('id') dayId:string,@Body() body:Record<string,unknown>){
@@ -133,11 +172,11 @@ export class AsphaltDayController {
     return {saved:true};
   }
   @Put(':id/lab')
-  async lab(@Req() req: Request,@Param('id') id:string,@Body() body:unknown) {
+  async lab(@Req() req: Request,@Param('id') id:string,@Body() body:unknown,@Query('version') version?:string) {
     await this.access(req,'laboratory');
     const laboratory=laboratoryValues(body);
-    const updated=await this.db.asphaltProductionDay.updateMany({where:{id},data:{laboratory,laboratoryBy:req.user.sub!,laboratoryAt:new Date()}});
-    if(!updated.count) throw new NotFoundException('Lançamento não encontrado.');
+    const updated=await this.db.asphaltProductionDay.updateMany({where:{id,...(version?{productionAt:this.version(version)}:{})},data:{laboratory,laboratoryBy:req.user.sub!,laboratoryAt:new Date()}});
+    if(!updated.count) throw new ConflictException('O lançamento mudou ou foi excluído. Recarregue antes de salvar o ensaio.');
     return {saved:true};
   }
 }
