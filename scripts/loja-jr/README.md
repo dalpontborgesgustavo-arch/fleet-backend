@@ -19,3 +19,13 @@ python exportar.py 2026-09 --cliente "C:\Users\gusta\Documents\Codex\jr-giv\giv.
 ```
 
 Cada execução relê o mês completo até a data atual. Falha na consulta preserva a extração anterior. Para atualizar o servidor, transferir o JSON pelo canal administrativo da JR a um arquivo temporário no mesmo diretório privado e renomeá-lo para AAAA-MM.json após concluir a transferência. O leitor abre o arquivo a cada requisição. A tela mostra a data da extração. Os JSONs contêm dados comerciais reais e ficam fora de Git e dos arquivos estáticos do site.
+
+## Ranking de vendedores
+
+O ranking usa o usuário de consulta do GIV e o mapa privado de nomes conferidos na loja. Ao atualizar esse mapa, mantenha também os vendedores dos anos anteriores. Para atualizar os dados pela VPN:
+
+```powershell
+python scripts/loja-jr/exportar_ranking.py --cliente "$HOME\Documents\Codex\jr-giv\giv.cmd" --destino "$env:LOCALAPPDATA\JR\GIV\indicadores\ranking" --vendedores "$env:LOCALAPPDATA\JR\GIV\vendedores.json"
+```
+
+A quantidade está em décimos de milésimo de unidade (10.000 por unidade). O campo `revenueScale` informa a escala monetária: 1.000.000 por real para preservar as seis casas do GIV antes de somar. Publique a pasta da versão no diretório privado `ranking` da API antes de substituir o `indice.json` por renomeação atômica. Mantenha as versões anteriores disponíveis para consultas que já abriram o gráfico.
