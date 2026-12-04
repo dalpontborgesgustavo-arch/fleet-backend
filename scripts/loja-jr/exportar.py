@@ -1,0 +1,57 @@
+"""Extração mensal da JR MAT. Usa o cliente de leitura do GIV instalado no Windows."""
+import argparse
+import calendar
+import csv
+import io
+import json
+import os
+import subprocess
+import tempfile
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("mes", help="Mês em AAAA-MM")
+parser.add_argument("--cliente", type=Path, required=True, help="Caminho do giv.cmd")
+parser.add_argument("--destino", type=Path, required=True, help="Diretório privado das extrações")
+args = parser.parse_args()
+inicio = date.fromisoformat(args.mes + "-01")
+ultimo = min(date(inicio.year, inicio.month, calendar.monthrange(inicio.year, inicio.month)[1]), date.today())
+if ultimo < inicio:
+    parser.error("O mês solicitado ainda não começou.")
+
+sql = Path(__file__).with_name("vendas.sql").read_text(encoding="utf-8").format(
+    inicio=inicio.isoformat(), fim_exclusivo=(ultimo + timedelta(days=1)).isoformat()
+)
+atualizado = datetime.now(timezone.utc).isoformat()
+with tempfile.TemporaryDirectory() as temp:
+    consulta = Path(temp) / "vendas.sql"
+    consulta.write_text(sql, encoding="utf-8")
+    result = subprocess.run([str(args.cliente.resolve()), "--sql", str(consulta)],
+                            capture_output=True, encoding="utf-8", check=True)
+clientes = {}
+linhas = []
+def centavos(valor):
+    return int((Decimal(valor) * 100).to_integral_exact())
+
+for row in csv.DictReader(io.StringIO(result.stdout, newline="")):
+    chave_cliente = (row["cd_empresa_cliente"], row["cd_cliente"])
+    linhas.append(dict(
+        date=row["dia"], kind=row["tipo"].strip(), series=row["serie"].strip(),
+        document=row["documento"], item=row["item"].strip(), movement=row["movimento"],
+        product=row["produto"].strip(), description=row["descricao"].strip(),
+        category=row["categoria"] or "0", categoryName=row["nome_categoria"].strip() or "Sem categoria",
+        customer=clientes.setdefault(chave_cliente, len(clientes) + 1),
+        quantity=float(Decimal(row["quantidade"])), revenue=centavos(row["valor"]),
+        cost=centavos(row["custo"]) if row["custo"] else None,
+    ))
+snapshot = dict(month=args.mes, through=ultimo.isoformat(), updatedAt=atualizado, rows=linhas)
+args.destino.mkdir(parents=True, exist_ok=True)
+with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.destino, delete=False) as output:
+    json.dump(snapshot, output, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+try:
+    os.replace(output.name, args.destino / (args.mes + ".json"))
+finally:
+    Path(output.name).unlink(missing_ok=True)
+print(f"{args.mes}: {len(linhas)} lançamentos até {ultimo:%d/%m/%Y}")
