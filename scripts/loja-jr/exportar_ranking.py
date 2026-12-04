@@ -50,7 +50,7 @@ def export(client, output, through, directory):
                     seller = row["vendedor"].strip() or "sem"
                     names[seller] = labels.get(seller) or ("Sem vendedor" if seller == "sem" else f"Vendedor {seller}")
                     q = int(Decimal(row["quantidade"]) * 10000)
-                    value = int(Decimal(row["valor"]) * 100)
+                    value = int(Decimal(row["valor"]) * 1_000_000)
                     day = row["dia"]
                     if not first.isoformat() <= day < end.isoformat():
                         raise ValueError("Data fora do período")
@@ -65,7 +65,7 @@ def export(client, output, through, directory):
             for seller, entries in sellers.items():
                 dump(payload / f"{year}-{seller}.json", entries)
             print(year, sum(map(len, sellers.values())), "lançamentos", flush=True)
-        summary = dict(version=version, through=through.isoformat(), updatedAt=now.isoformat(),
+        summary = dict(version=version, through=through.isoformat(), updatedAt=now.isoformat(), revenueScale=1_000_000,
                        holidays=[r["dia"] for r in holidays], sellers=names,
                        days=[dict(date=d, seller=s, quantity=t[0], revenue=t[1], count=t[2])
                              for (d,s),t in sorted(totals.items())])

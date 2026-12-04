@@ -2,8 +2,9 @@ SELECT CONVERT(varchar(10), v.dt_emissao, 120) AS dia, i.cd_funcionario AS vende
        'Venda' AS tipo, v.serie AS serie, v.nr_pedido AS documento,
        i.complemento AS item, CAST(NULL AS integer) AS movimento, i.cd_produto AS produto,
        p.ds_produto AS descricao, i.qt_produto AS quantidade,
-       ROUND((i.qt_produto * i.vl_unitario - i.vl_desconto + i.vl_acrescimo) *
-           (1 + COALESCE(v.vl_acrescimo_total / NULLIF(v.vl_total - v.vl_acrescimo_total, 0), 0)), 2) AS valor
+       CAST(i.qt_produto * i.vl_unitario - i.vl_desconto + i.vl_acrescimo +
+           COALESCE(v.vl_acrescimo_total * (((i.qt_produto * i.vl_unitario - i.vl_desconto + i.vl_acrescimo)
+               / NULLIF(v.vl_total - v.vl_acrescimo_total, 0)) * 100) / 100, 0) AS decimal(12,6)) AS valor
 FROM DBA.pedido_venda v
 JOIN DBA.pedido_venda_item i ON i.cd_empresa = v.cd_empresa AND i.serie = v.serie AND i.nr_pedido = v.nr_pedido
 
