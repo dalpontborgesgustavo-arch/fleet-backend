@@ -3,8 +3,9 @@ import { JwtGuard } from '../auth/jwt.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseCompetence,parseDateInMonth,parseQuantity,requiredText,optionalText } from './production-control.rules';
 import type { ProductionActor } from './production-control.access';
-function admin(req:{user?:ProductionActor}){
-  if(!req.user?.sub||req.user.role!=='admin')throw new ForbiddenException();
+export function assertCivilCrewAccess(req:{user?:ProductionActor}){
+  const individual = req.user?.role === 'licitacao_gestor' && req.user.sub === 'a4886a7e-8862-408e-bd98-ad2ab9e48060';
+  if(!req.user?.sub || (req.user.role !== 'admin' && !individual)) throw new ForbiddenException();
   return req.user.sub;
 }
 export function civilEntry(body:Record<string,unknown>){
@@ -37,13 +38,13 @@ export class CivilCrewController {
   constructor(private readonly db:PrismaService){}
   @Get()
   async list(@Req() req:{user?:ProductionActor},@Query('competence') input:string){
-    admin(req);const from=new Date(parseCompetence(input)+'-01T00:00:00Z');
+    assertCivilCrewAccess(req);const from=new Date(parseCompetence(input)+'-01T00:00:00Z');
     const to=new Date(from);to.setUTCMonth(to.getUTCMonth()+1);
     return this.db.civilCrewDay.findMany({where:{date:{gte:from,lt:to}},orderBy:[{date:'asc'},{workName:'asc'},{service:'asc'}]});
   }
   @Put()
   async put(@Req() req:{user?:ProductionActor},@Body() body:Record<string,unknown>){
-    const updatedBy=admin(req),r=civilEntry(body),{date,service,workKey,...v}=r;
+    const updatedBy=assertCivilCrewAccess(req),r=civilEntry(body),{date,service,workKey,...v}=r;
     return this.db.$transaction(async tx=>{
       const row=await tx.civilCrewDay.upsert({where:{date_service_workKey:{date,service,workKey}},create:{...r,updatedBy},update:{...v,updatedBy}});
       if(Number(r.quantity)>0)await tx.civilCrewStoppage.deleteMany({where:{date}});
@@ -56,7 +57,7 @@ export class CivilCrewController {
   }
   @Get('workspace')
   async workspace(@Req() req:{user?:ProductionActor},@Query('competence') input:string){
-    admin(req);const from=civilDate(parseCompetence(input)+'-01'),to=new Date(from),monday=new Date(from);
+    assertCivilCrewAccess(req);const from=civilDate(parseCompetence(input)+'-01'),to=new Date(from),monday=new Date(from);
     to.setUTCMonth(to.getUTCMonth()+1);monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
     const [entries,stops,plans]=await this.db.$transaction([
       this.db.civilCrewDay.findMany({where:{date:{gte:from,lt:to}},orderBy:[{date:'asc'},{workName:'asc'}]}),
@@ -67,13 +68,13 @@ export class CivilCrewController {
   }
   @Put('plan')
   async plan(@Req() req:{user?:ProductionActor},@Body() body:Record<string,unknown>){
-    const updatedBy=admin(req),{quantity,...key}=civilPlan(body);
+    const updatedBy=assertCivilCrewAccess(req),{quantity,...key}=civilPlan(body);
     if(quantity===null){await this.db.civilCrewPlan.deleteMany({where:key});return {cleared:true};}
     return this.db.civilCrewPlan.upsert({where:{period_start_service:key},create:{...key,quantity,updatedBy},update:{quantity,updatedBy}});
   }
   @Put('stoppage')
   async stoppage(@Req() req:{user?:ProductionActor},@Body() body:Record<string,unknown>){
-    const updatedBy=admin(req),{date,reason,details}=civilStop(body);
+    const updatedBy=assertCivilCrewAccess(req),{date,reason,details}=civilStop(body);
     return this.db.$transaction(async tx=>{
       if(await tx.civilCrewDay.count({where:{date,quantity:{gt:0}}}))throw new BadRequestException('Já existe produção neste dia.');
       return tx.civilCrewStoppage.upsert({where:{date},create:{date,reason,details,updatedBy},update:{reason,details,updatedBy}});
