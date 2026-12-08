@@ -8,6 +8,7 @@ import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { createHmac } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { truckCatalog, truckMatch, truckIdentity } from './truck-scope';
 
 const TIME_ZONE = 'America/Sao_Paulo';
 const SYNC_CRON = process.env.BUCKET_ACTIVATION_SYNC_CRON || '*/5 * * * *';
@@ -109,7 +110,19 @@ export class BucketActivationCacheService implements OnModuleInit {
     await this.synchronize(yesterday, today);
   }
 
-  async getDaily(query: Record<string, unknown>, role?: string | null) {
+  async trucks() {
+    return truckCatalog(
+      await this.prisma.vehicle.findMany({
+        select: { active: true, plate: true, fleet: true, tipoFrota: true },
+      }),
+    );
+  }
+
+  async getDaily(
+    query: Record<string, unknown>,
+    role?: string | null,
+    trucksOnly = false,
+  ) {
     this.ensureReadAccess(role);
     const range = resolveRange(query);
     const expectedDays = buildDays(range.from, range.to);
@@ -128,8 +141,49 @@ export class BucketActivationCacheService implements OnModuleInit {
       );
     }
 
+    const trucks = trucksOnly ? await this.trucks() : null;
+    const filtered = snapshots.map((item) => {
+      const source = asRecord(item.payload) as SnapshotPayload;
+      if (!trucks) return { ...item, payload: source };
+      const all = source.vehicleOptions || [];
+      const vehicleOptions = all.filter(
+        (v) =>
+          truckMatch(v.plate, trucks) &&
+          all.every(
+            (x) =>
+              x.id !== v.id ||
+              (truckMatch(x.plate, trucks) &&
+                truckIdentity(x.plate)?.plate ===
+                  truckIdentity(v.plate)?.plate),
+          ),
+      );
+      const plates = new Map(
+        vehicleOptions.map((v) => [v.id, truckIdentity(v.plate)?.plate]),
+      );
+      const rows = (source.rows || []).filter(
+        (r) =>
+          truckMatch(r.vehiclePlate, trucks) &&
+          plates.get(r.vehicleId) === truckIdentity(r.vehiclePlate)?.plate,
+      );
+      return {
+        ...item,
+        payload: {
+          rows,
+          vehicleOptions,
+          source: { vehicleScope: 'jr-trucks' },
+        },
+      };
+    });
+    if (
+      trucks &&
+      query.vehicleId &&
+      !filtered.some((s) =>
+        s.payload.vehicleOptions.some((v) => v.id === query.vehicleId),
+      )
+    )
+      throw new ForbiddenException('Veículo fora do acesso permitido');
     return composeCachedResponse(
-      snapshots.map((item) => ({
+      filtered.map((item) => ({
         date: item.date,
         payload: asRecord(item.payload) as SnapshotPayload,
         sourceSyncedAt: item.sourceSyncedAt,
