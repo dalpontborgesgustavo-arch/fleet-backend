@@ -53,6 +53,12 @@ promocoes = consultar_promocoes(args.cliente.resolve(), inicio, ultimo + timedel
 snapshot = dict(month=args.mes, through=ultimo.isoformat(), updatedAt=atualizado,
                 rows=linhas, promotions=promocoes,
                 payments=consultar_pagamentos(args.cliente.resolve(), inicio, ultimo + timedelta(days=1)))
+if args.mes >= "2026-12":
+    try:
+        from conferencia_giv import extrair as extrair_conferencia
+        snapshot["conferenciaGiv"] = extrair_conferencia(args.cliente.resolve(), inicio, ultimo + timedelta(days=1))
+    except (ImportError, OSError, ValueError, KeyError, ArithmeticError, subprocess.SubprocessError) as exc:
+        print("Conferência GIV indisponível nesta carga: " + type(exc).__name__, file=__import__("sys").stderr)
 args.destino.mkdir(parents=True, exist_ok=True)
 with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.destino, delete=False) as output:
     json.dump(snapshot, output, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
