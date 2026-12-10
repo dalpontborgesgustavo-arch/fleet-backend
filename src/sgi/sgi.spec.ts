@@ -3,7 +3,7 @@ import {
   SgiEditorGuard,
   SgiReaderGuard,
 } from './sgi.controller';
-import { day, unpack } from './sgi.rules';
+import { day, unpack, MAX_SGI_PDF } from './sgi.rules';
 const req = { user: { sub: 'u' } };
 const ctx = (role: string) =>
   ({
@@ -74,4 +74,16 @@ describe('Documentos SGI', () => {
     );
     expect(unpack(buf).pages).toHaveLength(1);
   });
+  it.each([26 * 1024 * 1024, MAX_SGI_PDF, MAX_SGI_PDF + 1])(
+    'aplica o limite ao PDF original de %i bytes sem descontar a prévia',
+    (n) => {
+      const frame = Buffer.alloc(4 + n + 4 + 4);
+      frame.writeUInt32BE(n, 0);
+      frame.write('%PDF-', 4);
+      frame.writeUInt32BE(4, 4 + n);
+      frame.set([255, 216, 255, 217], 8 + n);
+      if (n > MAX_SGI_PDF) expect(() => unpack(frame)).toThrow(/30 MB/);
+      else expect(unpack(frame).pdf.length).toBe(n);
+    },
+  );
 });

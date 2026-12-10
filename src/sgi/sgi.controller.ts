@@ -22,7 +22,14 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { JwtGuard } from '../auth/jwt.guard';
 import { PrismaService } from '../prisma/prisma.service';
-import { day, field, invalid, unpack, internalRoles } from './sgi.rules';
+import {
+  day,
+  field,
+  invalid,
+  unpack,
+  internalRoles,
+  MAX_SGI_PACKAGE,
+} from './sgi.rules';
 
 type RequestUser = { user: { sub: string } };
 @Injectable()
@@ -66,15 +73,17 @@ export class SgiController {
   @Get()
   @Header('Cache-Control', 'private, no-store')
   async list(@Req() req: RequestUser) {
-    const u = await this.db.user.findUnique({
-      where: { id: req.user.sub },
-      select: { canManageSgiDocuments: true },
-    });
+    const [u, rows] = await Promise.all([
+      this.db.user.findUnique({
+        where: { id: req.user.sub },
+        select: { canManageSgiDocuments: true },
+      }),
+      this.db.sgiRevision.findMany({
+        select: meta,
+        orderBy: [{ code: 'asc' }, { version: 'desc' }],
+      }),
+    ]);
     const editor = u?.canManageSgiDocuments === true;
-    const rows = await this.db.sgiRevision.findMany({
-      select: meta,
-      orderBy: [{ code: 'asc' }, { version: 'desc' }],
-    });
     const seen = new Set<string>();
     return {
       editor,
@@ -131,7 +140,7 @@ export class SgiController {
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
-        fileSize: 24 * 1024 * 1024,
+        fileSize: MAX_SGI_PACKAGE,
         files: 1,
         fields: 18,
         fieldSize: 2048,

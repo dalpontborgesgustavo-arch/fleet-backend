@@ -26,7 +26,12 @@ export function field(value: unknown, max: number, required = true) {
   return value.trim();
 }
 // Original PDF + ordered JPEG view pages. Only the uploader handles the original.
+export const MAX_SGI_PDF = 30 * 1024 * 1024;
+// Separate budget for the read-only previews; not part of the original PDF limit.
+export const MAX_SGI_PACKAGE = 60 * 1024 * 1024;
 export function unpack(data: Buffer) {
+  if (data.length > MAX_SGI_PACKAGE)
+    return invalid('Pacote de leitura muito grande.');
   const parts: Buffer[] = [];
   let i = 0;
   while (i < data.length) {
@@ -39,6 +44,8 @@ export function unpack(data: Buffer) {
     i += n;
   }
   const [pdf, ...pages] = parts;
+  if (pdf && pdf.length > MAX_SGI_PDF)
+    return invalid('Selecione um PDF de até 30 MB.');
   if (
     !pdf ||
     pdf.subarray(0, 5).toString() !== '%PDF-' ||
