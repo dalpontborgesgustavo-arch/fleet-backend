@@ -22,6 +22,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { JwtGuard } from '../auth/jwt.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { ProductionControlService } from '../production-control/production-control.service';
+import { documentAuthor, workAuthors } from './sgi-authors';
 import {
   day,
   field,
@@ -70,6 +72,13 @@ export class SgiEditorGuard implements CanActivate {
 @UseGuards(JwtGuard, SgiReaderGuard)
 export class SgiController {
   constructor(private db: PrismaService) {}
+  @Get('autores-obras')
+  @UseGuards(SgiEditorGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async authors() {
+    const { engineers } = await new ProductionControlService(this.db).catalog();
+    return workAuthors(engineers);
+  }
   @Get()
   @Header('Cache-Control', 'private, no-store')
   async list(@Req() req: RequestUser) {
@@ -163,8 +172,9 @@ export class SgiController {
       dueOn = day(b.dueOn);
     if (dueOn <= approvedOn)
       return invalid('O vencimento deve ser posterior à revisão.');
-    const author = field(b.author, 150, false),
+    const requestedAuthor = field(b.author, 150, false),
       distribution = field(b.distribution, 200, false);
+    const authors = requestedAuthor ? await this.authors() : [];
     const status = 'Em revisão';
     try {
       return await this.db.$transaction(
@@ -172,8 +182,9 @@ export class SgiController {
           const last = await tx.sgiRevision.findFirst({
             where: { code },
             orderBy: { version: 'desc' },
-            select: { version: true },
+            select: { version: true, author: true },
           });
+          const author = documentAuthor(requestedAuthor, authors, last?.author);
           if (last && last.version >= version)
             throw new ConflictException(
               'Informe uma revisão superior à última cadastrada.',
