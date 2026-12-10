@@ -87,6 +87,40 @@ export class LojaVendasController {
     }
   }
 
+  @Get('conferencias/meses')
+  @Header('Cache-Control', 'private, no-store')
+  async conferenceMonths(@Req() req: { user: StoreUser }) {
+    await authorize(req.user);
+    try {
+      return (
+        await readdir(join(directory(), 'conferencias'), {
+          withFileTypes: true,
+        })
+      )
+        .filter(
+          (f) => f.isFile() && /^\d{4}-(0[1-9]|1[0-2])\.json$/.test(f.name),
+        )
+        .map((f) => f.name.slice(0, -5))
+        .sort()
+        .reverse();
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw e;
+    }
+  }
+
+  @Get(':month/conferencia')
+  @Header('Cache-Control', 'private, no-store')
+  async conference(
+    @Req() req: { user: StoreUser },
+    @Param('month') month: string,
+  ) {
+    await authorize(req.user);
+    if (!monthPattern.test(month))
+      throw new BadRequestException('Mês inválido.');
+    return this.jsonFile(join(directory(), 'conferencias', month + '.json'));
+  }
+
   @Post(':month/entregas')
   @Header('Cache-Control', 'private, no-store')
   async setDelivery(

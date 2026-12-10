@@ -6,6 +6,18 @@ import { join } from 'node:path';
 
 describe('Vendas da loja JR', () => {
   const controller = new LojaVendasController();
+  it('protege a lista e o detalhe da conferência da loja e rejeita caminhos', async () => {
+    const other = { user: { role: 'motorista' } };
+    await expect(controller.conferenceMonths(other)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(controller.conference(other, '2026-11')).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(
+      controller.conference({ user: { role: 'loja_jr' } }, '../acessos'),
+    ).rejects.toThrow(BadRequestException);
+  });
   it('separa somente venda a crediário válida sem alterar a extração e sem duplicar a marcação', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'jr-entrega-'));
     const previous = process.env.JR_LOJA_VENDAS_DIR;
