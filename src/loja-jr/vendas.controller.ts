@@ -1,16 +1,28 @@
 import {
   BadRequestException,
+  Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
   Header,
   NotFoundException,
   Param,
+  Post,
   Req,
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
-import { open, readdir, readFile } from 'node:fs/promises';
+import {
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  link,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { JwtGuard } from '../auth/jwt.guard';
@@ -47,6 +59,128 @@ function directory() {
 @Controller('loja/vendas')
 @UseGuards(JwtGuard)
 export class LojaVendasController {
+  private deliveryPath(month: string) {
+    if (!monthPattern.test(month))
+      throw new BadRequestException('Mês inválido.');
+    // Separate from monthly snapshots replaced by the GIV receiver.
+    return join(directory(), 'cobrar-na-entrega', month);
+  }
+
+  @Get(':month/entregas')
+  @Header('Cache-Control', 'private, no-store')
+  async deliveries(
+    @Req() req: { user: StoreUser },
+    @Param('month') month: string,
+  ) {
+    await authorize(req.user);
+    const folder = this.deliveryPath(month);
+    try {
+      return {
+        references: (await readdir(folder))
+          .filter((n) => /^\d{1,24}\.json$/.test(n))
+          .map((n) => n.slice(0, -5)),
+      };
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT')
+        return { references: [] };
+      throw err;
+    }
+  }
+
+  @Post(':month/entregas')
+  @Header('Cache-Control', 'private, no-store')
+  async setDelivery(
+    @Req() req: { user: StoreUser },
+    @Param('month') month: string,
+    @Body()
+    b: {
+      reference?: string;
+      marked?: boolean;
+      date?: string;
+      amount?: number;
+      document?: string;
+      series?: string;
+    },
+  ) {
+    await authorize(req.user);
+    const folder = this.deliveryPath(month);
+    if (
+      !req.user.sub ||
+      typeof b?.reference !== 'string' ||
+      !/^\d{1,24}$/.test(b.reference) ||
+      typeof b.marked !== 'boolean'
+    )
+      throw new BadRequestException('Marcação inválida.');
+    let snapshot: {
+      payments?: {
+        reference: string;
+        kind: string;
+        method: string;
+        date: string;
+        amount: number;
+        document: string;
+        series: string;
+        canceled?: string;
+      }[];
+      through: string;
+    };
+    try {
+      snapshot = JSON.parse(
+        await readFile(join(directory(), month + '.json'), 'utf8'),
+      );
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT')
+        throw new NotFoundException('Período indisponível.');
+      throw err;
+    }
+    const matches = snapshot.payments?.filter(
+      (r) =>
+        r.reference === b.reference &&
+        r.method === 'crediario' &&
+        r.kind === 'Venda',
+    );
+    const sale = matches?.[0];
+    if (
+      matches?.length !== 1 ||
+      !sale ||
+      sale.amount <= 0 ||
+      sale.date.slice(0, 7) !== month ||
+      sale.date !== b.date ||
+      sale.amount !== b.amount ||
+      sale.document !== b.document ||
+      sale.series !== b.series ||
+      (b.marked && sale.canceled && sale.canceled <= snapshot.through)
+    )
+      throw new ConflictException(
+        'Venda alterada, cancelada ou não encontrada. Atualize o fechamento.',
+      );
+    const dest = join(folder, b.reference + '.json');
+    if (b.marked) {
+      await mkdir(folder, { recursive: true, mode: 0o700 });
+      const tmp = join(folder, randomUUID() + '.tmp');
+      try {
+        await writeFile(
+          tmp,
+          JSON.stringify({
+            reference: b.reference,
+            by: req.user.sub,
+            at: new Date().toISOString(),
+          }),
+          { flag: 'wx', mode: 0o600 },
+        );
+        try {
+          await link(tmp, dest);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        }
+      } finally {
+        await rm(tmp, { force: true });
+      }
+    } else {
+      await rm(dest, { force: true });
+    }
+    return { reference: b.reference, marked: b.marked };
+  }
   @Get('acesso')
   @Header('Cache-Control', 'private, no-store')
   async access(@Req() req: { user: StoreUser }) {

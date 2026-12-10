@@ -6,6 +6,70 @@ import { join } from 'node:path';
 
 describe('Vendas da loja JR', () => {
   const controller = new LojaVendasController();
+  it('separa somente venda a crediário válida sem alterar a extração e sem duplicar a marcação', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'jr-entrega-'));
+    const previous = process.env.JR_LOJA_VENDAS_DIR;
+    process.env.JR_LOJA_VENDAS_DIR = dir;
+    const req = { user: { role: 'loja_jr', sub: 'operador' } },
+      forbidden = { user: { role: 'motorista', sub: 'outro' } };
+    const month = '2026-11';
+    const sale = {
+      reference: '42',
+      date: '2026-11-03',
+      series: '1',
+      document: '12',
+      amount: 1550,
+      method: 'crediario',
+      kind: 'Venda',
+    };
+    const body = { ...sale, marked: true };
+    try {
+      const sync = async (row: object) =>
+        writeFile(
+          join(dir, month + '.json'),
+          JSON.stringify({ payments: [row], through: '2026-11-30' }),
+        );
+      await sync(sale);
+      await expect(
+        controller.setDelivery(forbidden, month, body),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(controller.deliveries(forbidden, month)).rejects.toThrow(
+        ForbiddenException,
+      );
+      await expect(
+        controller.setDelivery(req, month, { ...body, reference: '../a' }),
+      ).rejects.toThrow();
+      await expect(
+        controller.setDelivery(req, month, { ...body, amount: 1 }),
+      ).rejects.toThrow();
+      await Promise.all([
+        controller.setDelivery(req, month, body),
+        controller.setDelivery(req, month, body),
+      ]);
+      await sync(sale);
+      expect(await controller.deliveries(req, month)).toEqual({
+        references: ['42'],
+      });
+      await controller.setDelivery(req, month, { ...body, marked: false });
+      expect(await controller.deliveries(req, month)).toEqual({
+        references: [],
+      });
+      for (const row of [
+        { ...sale, canceled: sale.date },
+        { ...sale, method: 'pix' },
+        { ...sale, kind: 'Recebimento' },
+      ]) {
+        await sync(row);
+        await expect(
+          controller.setDelivery(req, month, body),
+        ).rejects.toThrow();
+      }
+    } finally {
+      if (previous === undefined) delete process.env.JR_LOJA_VENDAS_DIR;
+      else process.env.JR_LOJA_VENDAS_DIR = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
   it('protege o ranking e seus arquivos de detalhe pela mesma autorização da loja', async () => {
     const user = { role: 'motorista' };
     const version = '20261204T150000000000Z';
