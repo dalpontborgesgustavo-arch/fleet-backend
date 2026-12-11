@@ -22,6 +22,7 @@ import {
   parseMonthlyLaborAssignments,
 } from './monthly-workforce.rules';
 import { resolveMonthlyPeriod } from './monthly-offline-period.rules';
+import {localAssigneeId, localAssigneeKey, localAssigneeLabel} from './monthly-local-assignee';
 
 @Injectable()
 export class ChecklistService {
@@ -419,6 +420,10 @@ export class ChecklistService {
     return {
       competence,
       source: 'TOTVS_RM_IND.BI.0025',
+      // Kept separate so old clients and extra crew pickers never treat it as TOTVS.
+      localAssignees: (!search || 'clenio'.includes(search.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())) &&
+        await this.prisma.user.findFirst({where:{id:localAssigneeId,active:true},select:{id:true}})
+        ? [{employeeKey:localAssigneeKey, displayName:localAssigneeLabel, jobName:null, employmentStatus:null}] : [],
       snapshotAvailable: rows.length > 0,
       employees: [...employees.values()].slice(0, search ? 60 : 600).map((row) => ({
         employeeKey: row.employeeKey,
@@ -459,7 +464,7 @@ export class ChecklistService {
         companyId: USINA_ASPHALT_TEAM_CONTEXT.companyId,
         unitId: USINA_ASPHALT_TEAM_CONTEXT.unitId,
         competence: month,
-        employeeKey: { in: keys },
+        employeeKey: { in: keys.filter(key => key !== localAssigneeKey) },
         isCurrent: true,
         active: true,
       },
@@ -467,6 +472,11 @@ export class ChecklistService {
     });
     const people = new Map(rows.filter((row) => isSelectableTotvsEmployee(row.employmentStatus))
       .map((row) => [row.employeeKey, row.displayName]));
+    if (keys.includes(localAssigneeKey)) {
+      const activeUser = await this.prisma.user.findFirst({where:{id:localAssigneeId,active:true},select:{id:true}});
+      if (!activeUser) throw new BadRequestException('Clênio não está mais disponível. Selecione outra pessoa.');
+      people.set(localAssigneeKey,localAssigneeLabel);
+    }
     if (keys.some((key) => !people.has(key))) {
       throw new BadRequestException('Selecione colaboradores ativos do snapshot TOTVS deste mes.');
     }

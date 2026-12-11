@@ -1,4 +1,5 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { localAssigneeKey } from '../checklist/monthly-local-assignee';
 import { getLucasFleetRosterMonth } from './lucas-fleet-roster.controller';
 import {
   getLucasFleetGroupLaborActuals,
@@ -313,6 +314,13 @@ describe('mao de obra da frota com ultimo vinculo mensal', () => {
     });
     expect(prisma.checklist.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.totvsEmployeeSnapshot.findMany).toHaveBeenCalled();
+  });
+
+  it('reconhece o vínculo JR sem inventar salário nem apontar operador ausente', async () => {
+    const prisma=setup();
+    prisma.checklist.findMany.mockResolvedValueOnce([current(localAssigneeKey)]);
+    const result=await getLucasFleetGroupLaborActuals(prisma as unknown as PrismaService,'2026-10');
+    expect(result.groupLaborActuals[0]).toMatchObject({laborActual:null,isPartial:true,missingLinks:[{reason:'EXTERNAL_OPERATOR_COST_UNAVAILABLE'}]});
   });
 
   it('nao considera custo oficial de operador atual inativo no TOTVS', async () => {

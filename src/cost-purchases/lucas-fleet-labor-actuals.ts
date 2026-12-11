@@ -8,6 +8,7 @@ import {
   parseMonthlyLaborAssignments,
 } from '../checklist/monthly-workforce.rules';
 import { verifiedCurrentFleetLabor0025 } from './fleet-labor-integrity';
+import {localAssigneeKey} from '../checklist/monthly-local-assignee';
 
 type MissingLaborLink = {
   vehicleId: string;
@@ -20,6 +21,7 @@ type MissingLaborLink = {
     | 'AMBIGUOUS_CHECKLIST'
     | 'LAST_CHECKLIST_STOPPED'
     | 'OPERATOR_MISSING'
+    | 'EXTERNAL_OPERATOR_COST_UNAVAILABLE'
     | 'EMPLOYEE_NOT_CURRENT_TOTVS'
     | 'MONTHLY_TEAM_NOT_CONFIGURED'
     | 'MONTHLY_TEAM_INVALID';
@@ -273,6 +275,7 @@ export async function getLucasFleetGroupLaborActuals(
         }
         const driverKey = matches[0].driverEmployeeKey;
         if (!driverKey) addGap('CHECKLIST', 'OPERATOR_MISSING');
+        else if (driverKey === localAssigneeKey) addGap('CHECKLIST','EXTERNAL_OPERATOR_COST_UNAVAILABLE');
         else {
           group.keys.add(driverKey);
           validationReferences.push({
