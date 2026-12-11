@@ -20,8 +20,8 @@ export class SsmaWorkCostsController {
   @Get()
   @Header('Cache-Control', 'no-store')
   @UseGuards(JwtGuard)
-  read(@Req() request: { user?: { role?: string } }) {
-    return this.service.read(request.user?.role);
+  read(@Req() request: { user?: { role?: string; sub?: string } }) {
+    return this.service.read(request.user?.role, request.user?.sub);
   }
 }
 

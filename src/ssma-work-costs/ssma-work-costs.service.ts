@@ -16,11 +16,20 @@ import {
   SsmaBudgetLine,
 } from './ssma-work-costs.rules';
 
+const individualReaders = new Set([
+  '37d1f07c-8635-4aa8-8f58-6fbee7a4485e',
+  '6ee5153a-8291-430d-9763-696c74072055',
+  '499a0376-8696-4211-9148-edb052ed6048',
+  'dfa13d1d-133a-4d37-a8e1-09f7957dcb91',
+  'bd8c8f29-95fe-4fa2-b04c-220709353a88',
+]);
+
 @Injectable()
 export class SsmaWorkCostsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private assertReader(role: unknown) {
+  private assertReader(role: unknown, userId?: string) {
+    if (role === 'engenharia' && userId && individualReaders.has(userId)) return;
     if (
       typeof role !== 'string' ||
       !['admin', 'ssma'].includes(role.toLowerCase())
@@ -110,8 +119,8 @@ export class SsmaWorkCostsService {
     return this.receipt(row, true);
   }
 
-  async read(role: unknown) {
-    this.assertReader(role);
+  async read(role: unknown, userId?: string) {
+    this.assertReader(role, userId);
     const row = await this.prisma.ssmaWorkCostSnapshot.findFirst({
       orderBy: { generatedAt: 'desc' },
     });

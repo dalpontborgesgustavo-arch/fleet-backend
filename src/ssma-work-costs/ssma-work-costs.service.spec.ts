@@ -48,6 +48,15 @@ const sample = () => ({
 });
 
 describe('SsmaWorkCostsService', () => {
+  it('grants the five named engineering accounts but not the whole role', async () => {
+    const prisma = makePrisma();
+    const service = new SsmaWorkCostsService(prisma as never);
+    for (const id of ["37d1f07c-8635-4aa8-8f58-6fbee7a4485e","6ee5153a-8291-430d-9763-696c74072055","499a0376-8696-4211-9148-edb052ed6048","dfa13d1d-133a-4d37-a8e1-09f7957dcb91","bd8c8f29-95fe-4fa2-b04c-220709353a88"]) {
+      await expect(service.read('engenharia', id)).resolves.toMatchObject({ snapshot: null });
+    }
+    expect(prisma.ssmaWorkCostSnapshot.findFirst).toHaveBeenCalledTimes(5);
+    await expect(service.read('engenharia', 'outra-conta')).rejects.toBeInstanceOf(ForbiddenException);
+  });
   const makePrisma = () => ({
     ssmaWorkCostSnapshot: {
       findUnique: jest.fn().mockResolvedValue(null),
