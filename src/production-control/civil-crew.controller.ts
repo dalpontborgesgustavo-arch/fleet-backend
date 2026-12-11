@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { parseCompetence,parseDateInMonth,parseQuantity,requiredText,optionalText } from './production-control.rules';
 import type { ProductionActor } from './production-control.access';
 export function assertCivilCrewAccess(req:{user?:ProductionActor}){
-  const individual = req.user?.role === 'licitacao_gestor' && req.user.sub === 'a4886a7e-8862-408e-bd98-ad2ab9e48060';
+  const individual = req.user?.role === 'administrativo_producao' && req.user.sub === '74e73363-6194-4073-94b3-2b95531313d3';
   if(!req.user?.sub || (req.user.role !== 'admin' && !individual)) throw new ForbiddenException();
   return req.user.sub;
 }
