@@ -1186,6 +1186,7 @@ model ChecklistQuestion {
 }
 
 model Vehicle {
+  truckProduction TruckProduction[]
   id                            String                       @id @default(uuid())
   name                          String?
   plate                         String
@@ -4650,6 +4651,20 @@ model AsphaltProductionAccess {
 }
 
 // Equipe 01 (the single operational civil crew). Its plans never modify actuals.
+model TruckProduction {
+  vehicleId String
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  period String
+  start DateTime @db.Date
+  quantity Int
+  justification String?
+  updatedBy String
+  updatedAt DateTime @updatedAt
+
+  @@id([vehicleId, period, start])
+  @@index([start])
+}
+
 model CivilCrewPlan {
   period String
   start DateTime @db.Date

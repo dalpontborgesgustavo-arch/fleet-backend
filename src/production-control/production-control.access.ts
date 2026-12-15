@@ -1,5 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 
+export const LUCAS_FIGUEIRA_ID = '74e73363-6194-4073-94b3-2b95531313d3';
+
 export interface ProductionActor {
   sub?: string;
   role?: string | null;

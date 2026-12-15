@@ -2,9 +2,9 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, Put, Qu
 import { JwtGuard } from '../auth/jwt.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseCompetence,parseDateInMonth,parseQuantity,requiredText,optionalText } from './production-control.rules';
-import type { ProductionActor } from './production-control.access';
+import { LUCAS_FIGUEIRA_ID, type ProductionActor } from './production-control.access';
 export function assertCivilCrewAccess(req:{user?:ProductionActor}){
-  const individual = req.user?.role === 'administrativo_producao' && req.user.sub === '74e73363-6194-4073-94b3-2b95531313d3';
+  const individual = req.user?.role === 'administrativo_producao' && req.user.sub === LUCAS_FIGUEIRA_ID;
   if(!req.user?.sub || (req.user.role !== 'admin' && !individual)) throw new ForbiddenException();
   return req.user.sub;
 }
