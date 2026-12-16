@@ -337,7 +337,7 @@ describe('RncsService internal RNC work fields', () => {
     expect(data.status).toBe('AWAITING_RESPONSIBLE_ACTION');
   });
 
-  it('creates an internal RNC for the selected responsible without manager review', async () => {
+  it.each(['administrativo', 'gestor'])('notifies only the selected %s of a new internal RNC without manager review', async (role) => {
     const create = jest.fn().mockImplementation(({ data }) =>
       Promise.resolve({
         ...data,
@@ -348,7 +348,7 @@ describe('RncsService internal RNC work fields', () => {
           id: 'responsible-user-1',
           name: 'Responsavel',
           email: 'responsavel@jr.com',
-          role: 'administrativo',
+          role,
         },
         engineer: null,
         reviewedBy: null,
@@ -366,10 +366,11 @@ describe('RncsService internal RNC work fields', () => {
     const notifyUsers = jest.fn().mockResolvedValue(undefined);
     const notifyRoles = jest.fn().mockResolvedValue(undefined);
     const findMany = jest.fn();
+    const sendMail = jest.fn().mockResolvedValue({ sent: true });
     const service = new RncsService(
       { rnc: { create }, user: { findMany } } as any,
       { notifyUsers, notifyRoles } as any,
-      { sendMail: jest.fn() } as any,
+      { sendMail } as any,
       {} as any,
     );
 
@@ -408,6 +409,15 @@ describe('RncsService internal RNC work fields', () => {
       expect.objectContaining({ title: 'RNC Interna para tratamento' }),
     );
     expect(notifyRoles).not.toHaveBeenCalled();
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: process.env.RNC_EMAIL_TEST_TO?.trim().toLowerCase() || 'responsavel@jr.com',
+        subject: expect.stringContaining('#56'),
+        text: expect.stringContaining('/rnc?comigo=1'),
+        html: expect.stringContaining('Registrar tratamento'),
+      }),
+    );
     expect(findMany).not.toHaveBeenCalled();
   });
 });

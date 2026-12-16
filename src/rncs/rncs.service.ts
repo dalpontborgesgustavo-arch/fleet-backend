@@ -810,6 +810,14 @@ export class RncsService {
         body: `RNC #${rnc.number} foi direcionada para sua analise.`,
         data: this.notificationData(rnc.id),
       });
+      if (rnc.responsibleUser) {
+        await this.sendInternalRncTaskEmail(rnc, rnc.responsibleUser, {
+          subject: `RNC interna #${rnc.number} aguardando seu tratamento`,
+          title: 'Nova RNC interna sob sua responsabilidade',
+          description:
+            'Abra a lista RNC Comigo, localize esta RNC e selecione “Registrar tratamento” para responder.',
+        });
+      }
     } else {
       this.notifyRoles(['gestor'], {
         title: 'Nova RNC aguardando aprovação',
@@ -3762,7 +3770,10 @@ export class RncsService {
 
     try {
       const recipientEmail = getRncEmailRecipient(targetEmail);
-      const link = buildRncInternalLink();
+      const link =
+        rnc.status === RncStatus.AWAITING_RESPONSIBLE_ACTION
+          ? `${buildRncInternalLink()}?comigo=1`
+          : buildRncInternalLink();
       const testNotice =
         recipientEmail !== targetEmail
           ? `<div style="margin:14px 0;border:1px solid #f59e0b;background:#fffbeb;border-radius:10px;padding:12px;color:#92400e;font-size:13px"><strong>Modo teste:</strong> esta mensagem seria enviada para ${escapeHtml(targetEmail)}, mas foi encaminhada para ${escapeHtml(recipientEmail)}.</div>`
