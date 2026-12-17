@@ -1,5 +1,11 @@
 # Indicadores da JR MAT
 
+## Custos da Loja
+
+A carga do mês atual inclui `costLedger` com o ano anterior e o atual até o corte do GIV. Leia somente a carga mais recente: um movimento pode ter datas de movimento e de referência diferentes. Não una os livros de dois meses. O ledger usa apenas movimentos de despesa da empresa 1 nos centros 01, 03 e 04, com sinal original em centavos. Não inclui favorecido, histórico livre ou dados do centro pessoal. Se a leitura falhar, a ausência do livro significa indisponibilidade, nunca despesa zero.
+
+Na SERVER-TW, extraia o pacote com `exportar.py`, `custos_giv.py`, `atualizar-custos.ps1` e `Atualizar custos Loja.cmd` e rode o CMD como administrador, depois da atualização de conferência. O instalador confere os arquivos, preserva o exportador anterior e não modifica credenciais ou agendamento. Teste local: `python -B -m unittest discover -s scripts/loja-jr -p test_custos_giv.py`.
+
 ## Ranking de vendedores
 
 Execute `python exportar_ranking.py --cliente CAMINHO_DO_GIV_CMD --destino PASTA_PRIVADA --vendedores NOMES.json`. O mapa privado associa o código ao nome exibido pelo GIV. Sem nome conhecido, o painel identifica o vendedor pelo código do lançamento. A opção `--ate AAAA-MM-DD` define o último dia do ano atual. A consulta inclui o ano anterior completo. O índice e os detalhes usam as mesmas linhas. A quantidade é armazenada em décimos de milésimo de unidade e o valor em centavos. Devoluções aparecem com sinal negativo.

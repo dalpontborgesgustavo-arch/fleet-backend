@@ -53,6 +53,14 @@ promocoes = consultar_promocoes(args.cliente.resolve(), inicio, ultimo + timedel
 snapshot = dict(month=args.mes, through=ultimo.isoformat(), updatedAt=atualizado,
                 rows=linhas, promotions=promocoes,
                 payments=consultar_pagamentos(args.cliente.resolve(), inicio, ultimo + timedelta(days=1)))
+# Releia também referências antigas ajustadas após o fechamento. O painel
+# consome o livro da carga mais nova e não soma cópias de meses diferentes.
+if args.mes == date.today().strftime("%Y-%m"):
+    try:
+        from custos_giv import extrair as extrair_custos
+        snapshot["costLedger"] = extrair_custos(args.cliente.resolve(), ultimo)
+    except (ImportError, OSError, ValueError, KeyError, ArithmeticError, subprocess.SubprocessError) as exc:
+        print("Custos GIV indisponíveis nesta carga: " + type(exc).__name__, file=__import__("sys").stderr)
 if args.mes >= "2026-12":
     try:
         from conferencia_giv import extrair as extrair_conferencia
