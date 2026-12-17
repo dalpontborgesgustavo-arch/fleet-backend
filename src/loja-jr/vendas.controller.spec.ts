@@ -106,15 +106,19 @@ describe('Vendas da loja JR', () => {
       ).rejects.toThrow(BadRequestException);
     }
   });
-  it('autoriza individualmente o CEO e entrega o mesmo arquivo ao perfil da loja', async () => {
+  it('autoriza CEO e administrador individualmente, sem trocar o perfil da loja', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'jr-vendas-test-'));
     const previous = process.env.JR_LOJA_VENDAS_DIR;
     process.env.JR_LOJA_VENDAS_DIR = dir;
     try {
-      await writeFile(join(dir, 'acessos.json'), JSON.stringify(['titular']));
+      await writeFile(
+        join(dir, 'acessos.json'),
+        JSON.stringify(['titular', 'admin:gestao']),
+      );
       await writeFile(join(dir, '2026-09.json'), '{"rows":[]}');
       for (const user of [
         { role: 'ceo', sub: 'titular' },
+        { role: 'admin', sub: 'gestao' },
         { role: 'loja_jr', sub: 'loja' },
       ]) {
         expect(await controller.access({ user })).toEqual({ allowed: true });
@@ -127,12 +131,18 @@ describe('Vendas da loja JR', () => {
           rows: [],
         });
       }
-      expect(
-        await controller.access({ user: { role: 'ceo', sub: 'outro' } }),
-      ).toEqual({ allowed: false });
-      await expect(
-        controller.month({ user: { role: 'ceo', sub: 'outro' } }, '2026-09'),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+      for (const user of [
+        { role: 'ceo', sub: 'outro' },
+        { role: 'admin', sub: 'outro' },
+        { role: 'admin', sub: 'titular' },
+        { role: 'ceo', sub: 'gestao' },
+        { role: 'gestor', sub: 'gestao' },
+      ]) {
+        expect(await controller.access({ user })).toEqual({ allowed: false });
+        await expect(controller.month({ user }, '2026-09')).rejects.toBeInstanceOf(
+          ForbiddenException,
+        );
+      }
     } finally {
       if (previous === undefined) delete process.env.JR_LOJA_VENDAS_DIR;
       else process.env.JR_LOJA_VENDAS_DIR = previous;

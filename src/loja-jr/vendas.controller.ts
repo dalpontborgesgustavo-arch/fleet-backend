@@ -33,12 +33,13 @@ type StoreUser = { role: string; sub?: string };
 
 async function canView(user: StoreUser) {
   if (user.role === 'loja_jr') return true;
-  if (user.role !== 'ceo' || !user.sub) return false;
+  if ((user.role !== 'ceo' && user.role !== 'admin') || !user.sub) return false;
+  const grant = user.role === 'admin' ? `admin:${user.sub}` : user.sub;
   try {
     const owners: unknown = JSON.parse(
       await readFile(join(directory(), 'acessos.json'), 'utf8'),
     );
-    return Array.isArray(owners) && owners.includes(user.sub);
+    return Array.isArray(owners) && owners.includes(grant);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw err;
